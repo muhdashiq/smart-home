@@ -1,12 +1,16 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describeWeather, findCities, getWeather, requestJson, sampleWeather } from './weather';
+import { describeWeather, getWeather, requestJson, sampleWeather } from './weather';
 import './styles.css';
 import './planner.css';
 import { readStorage, saveStorage } from './household';
-import { DueBoard, PhotoFrame, ScreenSettings, useDisplayBoard, useScreenSettings } from './DisplayExtras';
+import { DueBoard, PhotoFrame, useDisplayBoard, useScreenSlide } from './DisplayExtras';
+import { useDisplayUpdates } from './useDisplayUpdates';
+
+import { defaultScreen } from './display-settings';
 
 const Planner = lazy(() => import('./Planner'));
+const PairDisplay = lazy(() => import('./PairDisplay'));
 const LOCALE = 'en-IN';
 const DEFAULT_CONFIG = {
   timeZone: 'Asia/Kolkata',
@@ -43,7 +47,8 @@ function useClock() {
 }
 
 function useForecast(location, demo) {
-  const key = 'home-display-weather:' + location.latitude + ',' + location.longitude;
+  const { latitude, longitude } = location;
+  const key = 'home-display-weather:' + latitude + ',' + longitude;
   const [forecast, setForecast] = useState(() => readStorage(key));
   const [status, setStatus] = useState('loading');
 
@@ -55,7 +60,7 @@ function useForecast(location, demo) {
     function refresh() {
       if (busy) return;
       busy = true;
-      getWeather(location).then((data) => {
+      getWeather({ latitude, longitude }).then((data) => {
         if (!active) return;
         const result = { data, updatedAt: Date.now() };
         saveStorage(key, result);
@@ -66,7 +71,8 @@ function useForecast(location, demo) {
       }).finally(() => { busy = false; });
     }
 
-    refresh();
+    const cached = readStorage(key);
+    if (!cached || Date.now() - cached.updatedAt >= 15 * 60 * 1000) refresh();
     const timer = window.setInterval(refresh, 15 * 60 * 1000);
     window.addEventListener('online', refresh);
     return () => {
@@ -74,7 +80,7 @@ function useForecast(location, demo) {
       window.clearInterval(timer);
       window.removeEventListener('online', refresh);
     };
-  }, [key, location, demo]);
+  }, [key, latitude, longitude, demo]);
 
   return { forecast, status };
 }
@@ -85,80 +91,10 @@ function WeatherIcon({ type, className = '' }) {
   </span>;
 }
 
-function Brand() {
-  return <div className="brand"><span className="brand-icon" aria-hidden="true"><i /></span>Home Display</div>;
-}
-
-function CityPicker({ location, onSelect, onClose, trigger }) {
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState([]);
-  const [message, setMessage] = useState('');
-  const requestId = useRef(0);
-  const input = useRef(null);
-  const close = useRef(null);
-  const resultsList = useRef(null);
-
-  useEffect(() => {
-    input.current.focus();
-    return () => {
-      requestId.current += 1;
-      if (trigger.current) trigger.current.focus();
-    };
-  }, [trigger]);
-
-  async function search(event) {
-    event.preventDefault();
-    const request = ++requestId.current;
-    setResults([]);
-    setMessage('Searching…');
-    try {
-      const cities = await findCities(query.trim());
-      if (request !== requestId.current) return;
-      setResults(cities);
-      setMessage(cities.length ? '' : 'No matching cities. Try a nearby town.');
-    } catch {
-      if (request === requestId.current) setMessage('City search is unavailable. Try again when connected.');
-    }
-  }
-
-  function handleKey(event) {
-    if (event.key === 'Escape') onClose();
-    if (event.key !== 'Tab') return;
-    const options = resultsList.current.querySelectorAll('button');
-    const last = options[options.length - 1] || input.current.form.querySelector('button');
-    if (event.shiftKey && document.activeElement === close.current) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      close.current.focus();
-    }
-  }
-
-  return <div className="overlay">
-    <section className="dialog" role="dialog" aria-modal="true" aria-labelledby="city-title" onKeyDown={handleKey}>
-      <div className="dialog-header">
-        <h2 id="city-title">Weather location</h2>
-        <button ref={close} className="icon-button" aria-label="Close" onClick={onClose}>×</button>
-      </div>
-      <p>Showing weather for {location.name}. This setting applies to this screen.</p>
-      <form onSubmit={search} className="city-search">
-        <input ref={input} aria-label="City or postal code" placeholder="City or postal code" value={query}
-          minLength={2} required onChange={(event) => setQuery(event.target.value)} />
-        <button type="submit">Search</button>
-      </form>
-      <p role="status" className="search-status">{message}</p>
-      <ul ref={resultsList} className="city-results">{results.map((city) =>
-        <li key={city.id}><button onClick={() => onSelect(city)}>{city.name}<span>{city.region}</span></button></li>
-      )}</ul>
-    </section>
-  </div>;
-}
-
-function ClockCard({ now, timeZone }) {
+function ClockCard({ now, timeZone, order }) {
   const time = formatTime(now, timeZone);
   const period = / [AP]M$/.exec(time);
-  return <section className="panel clock-card" aria-label="Clock">
+  return <section className="panel clock-card" style={{ order }} aria-label="Clock">
     <p className="date-label">{format(now, timeZone, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
     <time className="clock-time" dateTime={now.toISOString()}>
       {period ? time.slice(0, -period[0].length) : time}
@@ -167,7 +103,7 @@ function ClockCard({ now, timeZone }) {
   </section>;
 }
 
-function EventCard({ now, timeZone, events, showSample, people }) {
+function EventCard({ now, timeZone, events, showSample, people, order }) {
   const next = events
     .map((event) => ({ ...event, start: new Date(event.startAt) }))
     .filter((event) => event.title && event.start > now)
@@ -181,7 +117,7 @@ function EventCard({ now, timeZone, events, showSample, people }) {
     when = (sameDay ? 'Today' : format(next.start, timeZone, { weekday: 'short', month: 'short', day: 'numeric' }))
       + ' · ' + formatTime(next.start, timeZone);
   }
-  return <section className="panel event-card" aria-labelledby="event-heading">
+  return <section className="panel event-card" style={{ order }} aria-labelledby="event-heading">
     <div className="event-heading">
       <span className="calendar-icon" aria-hidden="true" />
       <h2 id="event-heading" className="eyebrow">Next family event</h2>
@@ -214,8 +150,8 @@ function WeatherCards({ location, now, demo, widgets }) {
     : stale ? 'Last updated ' + formatTime(new Date(forecast.updatedAt), data.timeZone)
       : '';
   return <>
-    {widgets.includes('current') && <section className="panel current-card" aria-labelledby="current-heading">
-      <h2 id="current-heading" className="eyebrow">Current weather</h2>
+    {widgets.includes('current') && <section className="panel current-card" style={{ order: widgets.indexOf('current') }} aria-labelledby="current-heading">
+      <h2 id="current-heading" className="eyebrow">Current weather <span className="weather-city">· {location.name}</span></h2>
       <div className="conditions">
         <div>
           <div className="temperature">{current ? temperature(current.temperature) : '—'}<span>{current ? 'C' : ''}</span></div>
@@ -228,7 +164,7 @@ function WeatherCards({ location, now, demo, widgets }) {
         {data && data.days.length > 0 && <span>High {temperature(data.days[0].high)} <span className="low">Low {temperature(data.days[0].low)}</span></span>}
       </div>
     </section>}
-    {widgets.includes('forecast') && <section className="panel forecast-card" aria-labelledby="forecast-heading">
+    {widgets.includes('forecast') && <section className="panel forecast-card" style={{ order: widgets.indexOf('forecast') }} aria-labelledby="forecast-heading">
       <div className="forecast-heading">
         <h2 id="forecast-heading" className="eyebrow">Upcoming weather</h2>
         {statusLabel && <span className="weather-status">{statusLabel}</span>}
@@ -255,80 +191,113 @@ function WeatherCards({ location, now, demo, widgets }) {
   </>;
 }
 
+function TodayBoard({ settings, config, board, now, timeZone, location, demo }) {
+  const { widgets } = settings;
+  return <div className={'board' + (widgets.length === 1 ? ' single-widget' : '')}>
+    {widgets.includes('clock') && <ClockCard now={now} timeZone={timeZone} order={widgets.indexOf('clock')} />}
+    {widgets.includes('event') && <EventCard now={now} timeZone={timeZone} order={widgets.indexOf('event')}
+      events={board?.events || []} people={board?.people || []} showSample={config.showSampleEvent && !board?.revision} />}
+    {(widgets.includes('current') || widgets.includes('forecast')) &&
+      <WeatherCards key={location.latitude + ',' + location.longitude}
+        widgets={widgets} location={location} now={now} demo={demo} />}
+  </div>;
+}
+
+function FullscreenButton() {
+  const root = document.documentElement;
+  const requestFullscreen = root.requestFullscreen || root.webkitRequestFullscreen;
+  const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
+  const enabled = document.fullscreenEnabled ?? document.webkitFullscreenEnabled;
+  const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement || document.webkitFullscreenElement));
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!requestFullscreen || !exitFullscreen || enabled === false) return undefined;
+    function syncFullscreen() {
+      setFullscreen(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
+      setError('');
+    }
+    function showError() {
+      setError('Could not change full-screen mode.');
+    }
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    document.addEventListener('fullscreenerror', showError);
+    document.addEventListener('webkitfullscreenerror', showError);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+      document.removeEventListener('fullscreenerror', showError);
+      document.removeEventListener('webkitfullscreenerror', showError);
+    };
+  }, [requestFullscreen, exitFullscreen, enabled]);
+
+  if (!requestFullscreen || !exitFullscreen || enabled === false) return null;
+
+  async function toggleFullscreen() {
+    setError('');
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        await exitFullscreen.call(document);
+      } else {
+        await requestFullscreen.call(root);
+      }
+    } catch {
+      setError('Could not change full-screen mode.');
+    }
+  }
+
+  return <div className="display-controls">
+    <button type="button" onClick={toggleFullscreen}>{fullscreen ? 'Exit full screen' : 'Full screen'}</button>
+    {error && <p role="status">{error}</p>}
+  </div>;
+}
+
 function App() {
-  const [config, setConfig] = useState(DEFAULT_CONFIG);
-  const [savedLocation, setSavedLocation] = useState(() => readStorage('home-display-location'));
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [displayOptionsOpen, setDisplayOptionsOpen] = useState(false);
-  const { board, stale } = useDisplayBoard();
-  const { settings, slide, update } = useScreenSettings(settingsOpen || displayOptionsOpen, board?.photos.length || 0);
-  const [fullscreen, setFullscreen] = useState(false);
-  const [fullscreenMessage, setFullscreenMessage] = useState('');
-  const trigger = useRef(null);
+  useDisplayUpdates();
+  const [screenId] = useState(() => {
+    const match = /(?:^|[?&])display=([a-z0-9-]+)(?:&|$)/.exec(window.location.search);
+    return match ? match[1] : 'default';
+  });
+  const [config, setConfig] = useState(() => readStorage('home-display-config') || DEFAULT_CONFIG);
+  const { board, syncedAt, stale, locked } = useDisplayBoard(screenId);
+  const settings = board?.screen || defaultScreen;
+  const slide = useScreenSlide(settings, board?.photos?.length || 0);
   const now = useClock();
-  const location = savedLocation || config.location;
+  const timeZone = settings.timeZone || config.timeZone;
+  const location = settings.location || config.location;
   const demo = /(?:^|[?&])demo=1(?:&|$)/.test(window.location.search);
 
   useEffect(() => {
     let active = true;
     requestJson('/household.json').then((data) => {
-      if (active) setConfig({ ...DEFAULT_CONFIG, ...data });
+      if (!active) return;
+      const next = { ...DEFAULT_CONFIG, ...data, events: [] };
+      setConfig(next);
+      saveStorage('home-display-config', next);
     }).catch(() => {});
-    const update = () => setFullscreen(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
-    document.addEventListener('fullscreenchange', update);
-    document.addEventListener('webkitfullscreenchange', update);
-    return () => {
-      active = false;
-      document.removeEventListener('fullscreenchange', update);
-      document.removeEventListener('webkitfullscreenchange', update);
-    };
+    return () => { active = false; };
   }, []);
 
-  function toggleFullscreen() {
-    const method = fullscreen
-      ? document.exitFullscreen || document.webkitExitFullscreen
-      : document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
-    if (!method) return;
-    setFullscreenMessage('');
-    Promise.resolve().then(() => method.call(fullscreen ? document : document.documentElement))
-      .catch(() => setFullscreenMessage('Full screen is unavailable in this browser.'));
-  }
+  if (locked) return <main className="planner display-message">
+    <Suspense fallback={<p>Loading device pairing…</p>}><PairDisplay /></Suspense>
+  </main>;
+  if (board && !board.screen) return <main className="display-message"><p>This display link is no longer assigned.</p></main>;
+  if (!board && !demo) return <main className="display-message">
+    <p>{stale ? 'Waiting for a connection to Home Display.' : 'Loading household display…'}</p>
+  </main>;
 
-  return <main className={'dashboard' + (settings.large ? ' large-display' : '')}>
-    <header className="topbar">
-      <Brand />
-      <div className="display-tools">
-        <a className="planner-link" href="/planner">Planner</a>
-        <ScreenSettings value={settings} onChange={update} onToggle={setDisplayOptionsOpen} />
-        <button ref={trigger} className="location-button" onClick={() => setSettingsOpen(true)} aria-label={'Change weather location. Current city: ' + location.name}>
-          <span className="pin-icon" aria-hidden="true" />{location.name}
-        </button>
-        {(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) &&
-          <button className="icon-button fullscreen-button" aria-label={fullscreen ? 'Exit full screen' : 'Enter full screen'}
-            title={fullscreen ? 'Exit full screen' : 'Enter full screen'} onClick={toggleFullscreen}>
-            <span className="fullscreen-icon" aria-hidden="true" />
-          </button>}
-      </div>
-    </header>
-    {slide.name === 'today' && <div className="board">
-      {settings.widgets.includes('clock') && <ClockCard now={now} timeZone={config.timeZone} />}
-      {settings.widgets.includes('event') && <EventCard now={now} timeZone={config.timeZone}
-        events={board?.events || config.events} people={board?.people || []} showSample={config.showSampleEvent && !board?.revision} />}
-      {(settings.widgets.includes('current') || settings.widgets.includes('forecast')) &&
-        <WeatherCards key={location.latitude + ',' + location.longitude} widgets={settings.widgets} location={location} now={now} demo={demo} />}
-    </div>}
-    {slide.name === 'tasks' && <DueBoard board={board} now={now} timeZone={config.timeZone} />}
+  const showWeather = slide.name === 'today' && (settings.widgets.includes('current') || settings.widgets.includes('forecast'));
+  return <main className={'dashboard clean-display' + (settings.large ? ' large-display' : '')}>
+    <FullscreenButton />
+    {slide.name === 'today' && <TodayBoard settings={settings} config={config} board={board}
+      now={now} timeZone={timeZone} location={location} demo={demo} />}
+    {slide.name === 'tasks' && <DueBoard board={board} now={now} timeZone={timeZone} />}
     {slide.name === 'photos' && <PhotoFrame photo={board?.photos[slide.photoIndex]} />}
-    <footer className="footer">
-      <span role="status">{fullscreenMessage || (stale ? 'Household updates unavailable' : '')}</span>
-      <a href="https://open-meteo.com/">Weather by Open-Meteo</a>
-    </footer>
-    {settingsOpen && <CityPicker trigger={trigger} location={location}
-      onClose={() => setSettingsOpen(false)} onSelect={(city) => {
-        saveStorage('home-display-location', city);
-        setSavedLocation(city);
-        setSettingsOpen(false);
-      }} />}
+    {(showWeather || stale) && <footer className="footer">
+      <span role="status">{stale ? 'Offline · Saved at ' + formatTime(new Date(syncedAt || now), timeZone) : ''}</span>
+      {showWeather && <a href="https://open-meteo.com/">Weather by Open-Meteo</a>}
+    </footer>}
   </main>;
 }
 

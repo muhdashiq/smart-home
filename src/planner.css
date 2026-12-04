@@ -1,35 +1,8 @@
-.planner-link, .screen-settings summary {
-  padding: 9px 10px;
-  margin-right: 6px;
-  color: #dce9fa;
-  font-size: 15px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.screen-settings { position: relative; z-index: 1; }
-.screen-settings summary { display: block; border-radius: 8px; }
-.screen-settings summary::-webkit-details-marker { display: none; }
-.screen-settings summary:hover, .planner-link:hover { background: #223957; border-radius: 8px; }
-.screen-settings[open] summary { background: #263f5f; }
-.settings-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  width: 305px;
-  max-width: 90vw;
-  padding: 20px;
-  border-radius: 16px;
-  border: 1px solid #455e80;
-  background: #15253c;
-  box-shadow: 0 15px 35px rgba(0, 0, 0, .4);
-}
 .screen-checks { margin: 0 0 15px; padding: 8px 10px; border: 1px solid #3b5678; border-radius: 8px; }
 .screen-checks legend { padding: 0 5px; color: #c3d5ee; }
 .check-label { display: flex; align-items: center; line-height: 1.35; margin: 7px 0; }
 .check-label input { margin-right: 8px; }
 .setting-duration { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.settings-note { color: #b8cae3; margin-top: 10px; font-size: 13px; }
 
 .large-display .event-card h3 { font-size: 56px; font-size: clamp(44px, 5vw, 88px); }
 .large-display .hour-label, .large-display .daily, .large-display .weather-summary { font-size: 22px; }
@@ -82,10 +55,19 @@
 .planner-section { background: #152238; border: 1px solid #304664; border-radius: 18px; padding: 20px; }
 .section-heading { margin-bottom: 15px; }
 .edit-form { padding: 15px; margin: 12px 0; border-radius: 11px; background: #182d44; border: 1px solid #3b5678; }
-.edit-form h2, .edit-form p { margin-bottom: 12px; }
+.edit-form h2, .edit-form h3, .edit-form p { margin-bottom: 12px; }
 .unlock { max-width: 460px; }
 .unlock label { display: block; margin-bottom: 10px; }
 .unlock input { margin: 0 8px; max-width: 100%; }
+.tv-pairing { max-width: 520px; text-align: center; }
+.tv-pairing h1 { margin-bottom: 12px; }
+.tv-pairing-qr { display: block; width: 320px; max-width: 100%; height: auto; margin: 16px auto; }
+.planner-tv-scan { margin: 0 0 12px; }
+.tv-scan-panel { max-width: 520px; }
+.tv-scan-video { display: block; width: 100%; max-height: 50vh; background: #0b1728; margin-bottom: 12px; }
+.device-help { margin: 8px 0 12px; }
+.device-record { display: flex; align-items: center; justify-content: space-between; }
+.device-record > div { min-width: 0; margin-right: 12px; overflow-wrap: anywhere; }
 .form-grid { display: flex; flex-wrap: wrap; margin: -6px; }
 .form-grid label { flex: 1 1 200px; margin: 6px; color: #c8d8eb; min-width: 0; }
 .form-grid input, .form-grid select { display: block; margin-top: 4px; width: 100%; }
@@ -106,14 +88,26 @@
 .photo-grid span { padding: 4px 0; }
 
 @media (max-width: 700px) {
-  .topbar { flex-wrap: wrap; }
-  .display-tools { flex-wrap: wrap; margin-top: 5px; }
-  .planner-link, .screen-settings summary { font-size: 14px; padding: 7px 6px; margin-right: 4px; }
   .planner { padding: 22px 4vw 40px; }
   .planner-section { padding: 14px; }
 }
 
 @media (max-width: 550px) {
-  .settings-panel { position: fixed; top: 112px; right: 4vw; max-height: 70vh; overflow: auto; }
   .large-display .hour-label, .large-display .daily, .large-display .weather-summary { font-size: 16px; }
 }
+
+.display-fields { display: flex; flex-wrap: wrap; margin: 10px -6px 0; }
+.display-fields > fieldset { flex: 1 1 255px; margin: 0 6px 12px; min-width: 0; }
+.display-editor .screen-checks { padding: 12px; background: #14263a; }
+.display-checks { display: flex; flex-wrap: wrap; }
+.display-checks label { margin-right: 16px; }
+.display-order { margin: 6px 0 0; padding: 0; list-style: none; }
+.display-order li { display: flex; align-items: center; margin: 5px 0; }
+.display-order li span { flex: 1; }
+.display-order button { margin-left: 4px; min-height: 32px; padding: 4px 7px; font-size: 13px; }
+.manager-search { display: flex; flex-wrap: wrap; margin: 6px 0; }
+.manager-search input { margin: 0 7px 4px 0; }
+.manager-search button { margin-bottom: 4px; }
+.location-reset { margin-left: 10px; }
+.managed-displays input { width: min(100%, 414px); margin-top: 7px; }
+.managed-displays .record-actions a { color: #a1e6c8; margin: 0 7px; }

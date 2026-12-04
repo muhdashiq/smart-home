@@ -1,9 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-
-const collections = ['people', 'events', 'tasks', 'shopping', 'trips', 'photos'];
-const maxBody = 2_500_000;
+import { collections, displayState, maxBody, normalizeState, validState } from './household-state.js';
 
 function digest(value) {
   return createHash('sha256').update(value).digest();
@@ -22,18 +20,6 @@ async function readJson(request) {
   } catch {
     throw Object.assign(new Error('The request did not contain valid JSON.'), { status: 400 });
   }
-}
-
-function validCollection(rows) {
-  return Array.isArray(rows) && rows.length <= 1000
-    && rows.every((row) => row && typeof row.id === 'string');
-}
-
-function validState(state) {
-  return state && collections.every((name) => validCollection(state[name]))
-    && state.photos.length <= 5
-    && state.photos.every((photo) => typeof photo.image === 'string' && photo.image.length <= 360_000
-      && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo.image));
 }
 
 export function householdApi() {
@@ -68,7 +54,7 @@ export function householdApi() {
   }
 
   async function readState() {
-    return JSON.parse(await readFile(dataFile, 'utf8'));
+    return normalizeState(JSON.parse(await readFile(dataFile, 'utf8')));
   }
 
   function saveState(candidate) {
@@ -111,14 +97,7 @@ export function householdApi() {
           send(200, { unchanged: true });
           return;
         }
-        send(200, {
-          revision: state.revision,
-          people: state.people.map(({ id, name }) => ({ id, name })),
-          events: state.events.filter((event) => event.showOnDisplay !== false),
-          tasks: state.tasks.filter((task) => task.showOnDisplay && task.due && !task.completedAt)
-            .map(({ id, title, due, personId }) => ({ id, title, due, personId })),
-          photos: state.photos,
-        });
+        send(200, displayState(state, url.searchParams.get('screen') || 'default'));
         return;
       }
 
@@ -152,13 +131,23 @@ export function householdApi() {
         return;
       }
 
+      if (pathname === '/api/household/devices' && method === 'GET') {
+        if (!authorized) {
+          send(401, { error: 'Unlock Planner to manage devices.' });
+          return;
+        }
+        send(200, { available: false, devices: [] });
+        return;
+      }
+
       if (pathname === '/api/household/planner') {
         if (!authorized) {
           send(401, { error: 'Unlock Planner to continue.' });
           return;
         }
         if (method === 'GET') {
-          send(200, await readState());
+          const state = await readState();
+          send(200, url.searchParams.get('since') === String(state.revision) ? { unchanged: true } : state);
           return;
         }
         if (method === 'PUT') {

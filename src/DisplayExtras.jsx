@@ -1,19 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { householdDate, householdRequest, readStorage, saveStorage } from './household';
 
-export const defaultScreen = {
-  widgets: ['clock', 'event', 'current', 'forecast'],
-  views: ['today'],
-  seconds: 25,
-  large: false,
-};
+const cacheKey = 'home-display-cached-board';
 
-const views = [['today', 'Today'], ['tasks', 'Tasks due'], ['photos', 'Photo frame']];
-const widgets = [['clock', 'Clock'], ['event', 'Next family event'], ['current', 'Current weather'], ['forecast', 'Upcoming weather']];
+function readBoard(screenId) {
+  const cached = readStorage(cacheKey);
+  return cached?.screenId === screenId && cached.board?.screen ? cached : null;
+}
 
-export function useDisplayBoard() {
-  const [board, setBoard] = useState(null);
+function cacheBoard(snapshot) {
+  try {
+    localStorage.setItem(cacheKey, JSON.stringify(snapshot));
+  } catch {
+    // Some TV browsers have small quotas. Keep the schedule and settings even without photos.
+    saveStorage(cacheKey, { ...snapshot, board: { ...snapshot.board, photos: [] } });
+  }
+}
+
+export function useDisplayBoard(screenId) {
+  const [snapshot, setSnapshot] = useState(() => readBoard(screenId));
   const [stale, setStale] = useState(false);
+  const [locked, setLocked] = useState(false);
   const revision = useRef(-1);
 
   useEffect(() => {
@@ -22,16 +29,38 @@ export function useDisplayBoard() {
     function refresh() {
       if (busy) return;
       busy = true;
-      householdRequest('display?since=' + revision.current).then((result) => {
+      const query = 'display?screen=' + encodeURIComponent(screenId) + '&since=' + revision.current;
+      householdRequest(query).then((result) => {
         if (!active) return;
         if (!result.unchanged) {
           revision.current = result.revision;
-          setBoard(result);
+          const next = { screenId, board: result, syncedAt: Date.now() };
+          setSnapshot(next);
+          if (result.screen) cacheBoard(next);
+          else clearCache();
         }
+        setLocked(false);
         setStale(false);
-      }).catch(() => {
-        if (active) setStale(true);
+      }).catch((error) => {
+        if (!active) return;
+        if (error.status === 401) {
+          revision.current = -1;
+          setSnapshot(null);
+          clearCache();
+          setLocked(true);
+          setStale(false);
+          return;
+        }
+        setStale(true);
       }).finally(() => { busy = false; });
+    }
+
+    function clearCache() {
+      try {
+        localStorage.removeItem(cacheKey);
+      } catch {
+        // This browser does not provide writable local storage.
+      }
     }
 
     refresh();
@@ -44,17 +73,15 @@ export function useDisplayBoard() {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
     };
-  }, []);
+  }, [screenId]);
 
-  return { board, stale };
+  return { board: snapshot?.board, syncedAt: snapshot?.syncedAt, stale, locked };
 }
 
-export function useScreenSettings(paused, photoCount) {
-  const [settings, setSettings] = useState(() => ({
-    ...defaultScreen, ...readStorage('home-display-screen'),
-  }));
+export function useScreenSlide(settings, photoCount) {
   const [position, setPosition] = useState(0);
   const photoSlots = Math.max(1, photoCount);
+  const views = settings.views.join(',');
   const slides = settings.views.flatMap((name) =>
     name === 'photos'
       ? Array.from({ length: photoSlots }, (_, photoIndex) => ({ name, photoIndex }))
@@ -62,53 +89,13 @@ export function useScreenSettings(paused, photoCount) {
   );
 
   useEffect(() => {
-    if (paused || slides.length < 2) return undefined;
+    setPosition(0);
+    if (slides.length < 2) return undefined;
     const timer = window.setInterval(() => setPosition((index) => (index + 1) % slides.length), settings.seconds * 1000);
     return () => window.clearInterval(timer);
-  }, [paused, settings.seconds, slides.length]);
+  }, [views, settings.seconds, slides.length]);
 
-  return {
-    settings,
-    slide: slides[position % slides.length],
-    update(next) {
-      setSettings(next);
-      setPosition(0);
-      saveStorage('home-display-screen', next);
-    },
-  };
-}
-
-function ToggleList({ label, options, selected, onChange }) {
-  return <fieldset className="screen-checks"><legend>{label}</legend>
-    {options.map(([key, name]) => <label className="check-label" key={key}>
-      <input type="checkbox" checked={selected.includes(key)}
-        disabled={selected.length === 1 && selected.includes(key)} onChange={(event) => {
-          const next = event.target.checked ? [...selected, key] : selected.filter((value) => value !== key);
-          onChange(options.map(([value]) => value).filter((value) => next.includes(value)));
-        }} />
-      {name}
-    </label>)}
-  </fieldset>;
-}
-
-export function ScreenSettings({ value, onChange, onToggle }) {
-  return <details className="screen-settings" onToggle={(event) => onToggle(event.currentTarget.open)}>
-    <summary>Display settings</summary>
-    <div className="settings-panel">
-      <ToggleList label="Views to show" options={views} selected={value.views}
-        onChange={(next) => onChange({ ...value, views: next })} />
-      <ToggleList label="Widgets on Today" options={widgets} selected={value.widgets}
-        onChange={(next) => onChange({ ...value, widgets: next })} />
-      <label className="setting-duration">Time per view
-        <select value={value.seconds} onChange={(event) => onChange({ ...value, seconds: Number(event.target.value) })}>
-          {[10, 15, 25, 45, 60].map((seconds) => <option key={seconds} value={seconds}>{seconds} seconds</option>)}
-        </select>
-      </label>
-      <label className="check-label"><input type="checkbox" checked={value.large}
-        onChange={(event) => onChange({ ...value, large: event.target.checked })} /> Larger text for TV</label>
-      <p className="settings-note">Settings apply to this screen.</p>
-    </div>
-  </details>;
+  return slides[position % slides.length];
 }
 
 export function DueBoard({ board, now, timeZone }) {

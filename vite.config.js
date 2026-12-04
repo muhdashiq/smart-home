@@ -1,11 +1,27 @@
+import { randomUUID } from 'node:crypto';
 import { defineConfig } from 'vite';
 import legacy from '@vitejs/plugin-legacy';
 import { householdApi } from './server/household-api.js';
+
+function displayBuildVersion() {
+  const version = randomUUID();
+  return {
+    name: 'home-display-build-version',
+    apply: 'build',
+    transformIndexHtml() {
+      return [{ tag: 'meta', attrs: { name: 'home-display-build', content: version }, injectTo: 'head' }];
+    },
+  };
+}
 
 export default defineConfig({
   server: {
     allowedHosts: ['mac-mini.local'],
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.home-display/**'] },
   },
-  plugins: [householdApi(), legacy({ targets: ['Chrome >= 56', 'Safari >= 15'] })],
+  preview: {
+    port: 80,
+    strictPort: true,
+  },
+  plugins: [displayBuildVersion(), householdApi(), legacy({ targets: ['Chrome >= 56', 'Safari >= 15'] })],
 });

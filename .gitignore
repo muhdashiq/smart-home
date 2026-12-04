@@ -3,3 +3,5 @@ dist/
 .DS_Store
 .pnpm-store/
 .home-display/
+
+.worker-build/

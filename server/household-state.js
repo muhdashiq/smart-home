@@ -1,0 +1,41 @@
+import { defaultScreen, validScreen } from '../src/display-settings.js';
+
+export const collections = ['people', 'events', 'tasks', 'shopping', 'trips', 'photos', 'displays'];
+export const maxBody = 2_500_000;
+
+function validCollection(rows) {
+  return Array.isArray(rows) && rows.length <= 1000
+    && rows.every((row) => row && typeof row.id === 'string');
+}
+
+export function normalizeState(state) {
+  const displays = Array.isArray(state.displays) ? state.displays : [];
+  return displays.some((screen) => screen.id === defaultScreen.id)
+    ? state
+    : { ...state, displays: [defaultScreen, ...displays] };
+}
+
+export function validState(state) {
+  return state && collections.every((name) => validCollection(state[name]))
+    && state.displays.length <= 50
+    && state.displays.some((screen) => screen.id === defaultScreen.id)
+    && new Set(state.displays.map((screen) => screen.id)).size === state.displays.length
+    && state.displays.every(validScreen)
+    && state.photos.length <= 5
+    && state.photos.every((photo) => typeof photo.image === 'string' && photo.image.length <= 360_000
+      && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo.image));
+}
+
+export function displayState(state, screenId = 'default') {
+  const screen = state.displays.find(({ id }) => screenId === id);
+  if (!screen) return { revision: state.revision, screen: null };
+  return {
+    revision: state.revision,
+    screen,
+    people: state.people.map(({ id, name }) => ({ id, name })),
+    events: state.events.filter((event) => event.showOnDisplay !== false),
+    tasks: state.tasks.filter((task) => task.showOnDisplay && task.due && !task.completedAt)
+      .map(({ id, title, due, personId }) => ({ id, title, due, personId })),
+    photos: screen.views.includes('photos') ? state.photos : [],
+  };
+}
