@@ -1,0 +1,5 @@
+allowBuilds:
+  core-js: false
+  esbuild: true
+overrides:
+  rollup: npm:@rollup/wasm-node@^4.69.3
