@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import WidgetView, { WidgetTile } from './WidgetView';
 import FamilyHub from './FamilyHub';
+import { showcaseBoard, showcaseNow, showcaseLocation } from './showcase';
 import TodayBoard from './TodayBoard';
 import { DueBoard, PhotoFrame } from './DisplayExtras';
 import { widgetCatalog } from './widget-catalog';
@@ -47,7 +48,7 @@ function SampleDisplay({ draft, view, accounts }) {
   return <main className={'dashboard clean-display' + (view === 'family' ? ' hub-display' : '') + (draft.large ? ' large-display' : '')}>
     <div className="display-controls" aria-hidden="true"><button type="button" tabIndex={-1} disabled>Full screen</button></div>
     {sampleView && <WidgetView view={sampleView} {...context} />}
-    {view === 'family' && <FamilyHub {...context} />}
+    {view === 'family' && <FamilyHub board={{ ...showcaseBoard, showcase: false, screen: draft }} now={showcaseNow} location={showcaseLocation} timeZone={context.timeZone} clockFormat={context.clockFormat} demo />}
     {view === 'today' && <TodayBoard settings={draft} config={{ showSampleEvent: true }} {...context} />}
     {view === 'tasks' && <DueBoard {...context} />}
     {view === 'photos' && <PhotoFrame photo={sample.board.photos[0]} />}

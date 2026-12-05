@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { householdDate, householdRequest, readStorage, saveStorage } from './household';
 
+import { upgradeScreenLayout } from './display-settings';
 import { subscribeChanges } from './live-changes';
 import { flushChecks } from './display-check-queue';
 
-const cacheKey = 'home-display-cached-board';
+const previousCacheKey = 'home-display-cached-board';
+const cacheKey = 'home-display-cached-board-v2';
 const offlineLifetime = 72 * 60 * 60 * 1000;
 const cacheHeartbeat = 60000;
 
@@ -13,14 +15,33 @@ function cacheIsCurrent(snapshot) {
 }
 
 function readBoard(screenId) {
-  const cached = readStorage(cacheKey);
-  return cached?.screenId === screenId && cached.board?.screen && cacheIsCurrent(cached) ? cached : null;
+  const cached = readStorage(cacheKey) || readStorage(previousCacheKey);
+  if (!cached) return null;
+  if (!cacheIsCurrent(cached)) { clearCache(); return null; }
+  if (cached.screenId !== screenId || !cached.board?.screen) return null;
+  const screen = upgradeScreenLayout(cached.board.screen);
+  if (screen === cached.board.screen) return cached;
+  const upgraded = { ...cached, board: { ...cached.board, screen, photos: [] },
+    actions: (cached.actions || []).filter(action => action.kind !== 'view'), photoOverride: false };
+  clearCache();
+  cacheBoard(upgraded);
+  return upgraded;
+}
+
+function clearCache() {
+  try {
+    localStorage.removeItem(cacheKey);
+    localStorage.removeItem(previousCacheKey);
+  } catch {
+    // Some TV browsers do not provide writable storage.
+  }
 }
 
 function cacheBoard(snapshot) {
   const saved = { ...snapshot, actions: snapshot.actions.filter(({ kind }) => kind !== 'reload') };
   try {
     localStorage.setItem(cacheKey, JSON.stringify(saved));
+    localStorage.removeItem(previousCacheKey);
   } catch {
     // Some TV browsers have small quotas. Keep the schedule and settings even without photos.
     saveStorage(cacheKey, { ...saved, board: { ...saved.board, photos: [] } });
@@ -107,14 +128,6 @@ export function useDisplayBoard(screenId, report, preview = false, previewDevice
       } finally {
         busy = false;
         if (active && again) { again = false; refresh(); }
-      }
-    }
-
-    function clearCache() {
-      try {
-        localStorage.removeItem(cacheKey);
-      } catch {
-        // This browser does not provide writable local storage.
       }
     }
 

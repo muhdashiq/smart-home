@@ -368,7 +368,7 @@ export const householdService = Base => class extends Base {
     const actions = sql.exec(`SELECT a.device_id AS deviceId, a.kind, a.value, a.expires, a.status
       FROM display_device_actions a JOIN display_devices d ON d.id = a.device_id WHERE d.revoked = 0 AND d.expires > ?`, seconds).toArray();
     return devices.map((device) => ({ ...device, actions: actions.filter((action) => action.deviceId === device.id)
-      .map(({ kind, value, status, expires }) => ({ kind, value, status: status === 'pending' && expires <= now ? 'expired' : status })) }));
+      .map(({ kind, value, status, expires }) => ({ kind, value, expires, status: status === 'pending' && expires <= now ? 'expired' : status })) }));
   }
 
   removeDevice(id) {

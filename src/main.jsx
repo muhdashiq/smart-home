@@ -9,6 +9,7 @@ import useTheme from './useTheme';
 import './platform-fonts.css';
 import './styles.css';
 import FamilyHub from './FamilyHub';
+import { showcaseBoard, showcaseNow, showcaseLocation } from './showcase';
 import './planner.css';
 import { readStorage, saveStorage } from './household';
 import { DueBoard, PhotoFrame, useDisplayBoard, useScreenSlide } from './DisplayExtras';
@@ -115,11 +116,12 @@ function App() {
   const timeZone = settings.timeZone || config.timeZone;
   const location = settings.location || config.location;
   useTheme(settings.theme, location, timeZone);
-  const demo = /(?:^|[?&])demo=1(?:&|$)/.test(window.location.search);
   const sleeping = active.mode?.value === 'sleep' || (active.mode?.value !== 'wake' && sleepingAt(sleep, now, timeZone));
   const requested = active.view?.value;
   const fullscreenWidget = requested?.startsWith('w-') && settings.customViews?.flatMap(view => view.widgets).find(widget => widget.id === requested);
-  const fixedView = requested && requested !== 'rotation' && (!requested.startsWith('w-') || fullscreenWidget) ? requested : null;
+  const knownView = ['family', 'today', 'tasks', 'photos'].includes(requested)
+    || settings.customViews?.some(view => view.id === requested) || fullscreenWidget;
+  const fixedView = knownView ? requested : null;
   const slide = useScreenSlide(settings, board?.photos?.length || 0, sleeping || Boolean(fixedView));
   const view = fixedView || slide.name;
   const [awake, setAwake] = useState(false);
@@ -168,19 +170,19 @@ function App() {
     <Suspense fallback={<p>Loading device pairing…</p>}><PairDisplay /></Suspense>
   </main>;
   if (board && !board.screen) return <main className="display-message"><p>This display link is no longer assigned.</p></main>;
-  if (!board && !demo) return <main className="display-message">
+  if (!board) return <main className="display-message">
     <p>{stale ? 'Waiting for a connection to Home Display.' : 'Loading household display…'}</p>
   </main>;
   if (sleeping && !awake) return <main className="sleep-display" aria-label="Sleep mode"
     onTouchEnd={touch !== 'off' ? () => setAwake(true) : undefined}>
-    <SleepClock time={formatTime(now, timeZone, true, settings.clockFormat)} settings={sleep}
+    <SleepClock time={formatTime(now, timeZone, true, settings.clockFormat)} settings={sleep} board={board} now={now} timeZone={timeZone} clockFormat={settings.clockFormat}
       date={new Intl.DateTimeFormat(undefined,{ weekday:'long',month:'long',day:'numeric',timeZone }).format(now)} protectPixels={settings.burnIn !== false} />
   </main>;
 
   const customView = settings.customViews?.find(item => item.id === view);
   const displayInput = {
     touch: sleeping ? 'off' : touch,
-    canCheck: touch === 'full' && !sleeping && !preview && !demo && Boolean(canCheck && deviceId),
+    canCheck: touch === 'full' && !sleeping && !preview && Boolean(canCheck && deviceId),
     stale, deviceId,
   };
   const showWeather = (fullscreenWidget && widgetCatalog[fullscreenWidget.type]?.capabilities.includes('weather')) || view === 'family' || customView?.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('weather')) || view === 'today' && (settings.widgets.includes('current') || settings.widgets.includes('forecast'));
@@ -190,17 +192,17 @@ function App() {
     {!preview && <FullscreenButton />}
     {fullscreenWidget && <div className="widget-takeover" aria-label={widgetCatalog[fullscreenWidget.type].title + ' fullscreen'}>
       <WidgetTile widget={widgetCatalog[fullscreenWidget.type].sizes.includes('F') ? { ...fullscreenWidget, size: 'F' } : fullscreenWidget}
-        context={{ board, now, timeZone, location, demo, clockFormat: settings.clockFormat, ...displayInput }} />
+        context={{ board, now, timeZone, location, clockFormat: settings.clockFormat, ...displayInput }} />
     </div>}
     {customView && <WidgetView key={settings.id + customView.id} view={customView} board={board} now={now} timeZone={timeZone}
-      location={location} demo={demo} clockFormat={settings.clockFormat} {...displayInput} />}
+      location={location} clockFormat={settings.clockFormat} {...displayInput} />}
     {active.notice && <p className="display-notice" role="status">{active.notice.value}</p>}
     {view === 'family' && <div className={settings.burnIn !== false ? 'protect-pixels' : undefined}>
-      <FamilyHub key={settings.id} board={board} now={now} timeZone={timeZone} location={location} demo={demo}
+      <FamilyHub key={settings.id} board={board} now={now} timeZone={timeZone} location={location}
         clockFormat={settings.clockFormat} touch={sleeping ? 'off' : touch} screenId={settings.id} canCheck={canCheck} deviceId={deviceId} stale={stale} />
     </div>}
     {view === 'today' && <TodayBoard settings={settings} config={config} board={board}
-      now={now} timeZone={timeZone} location={location} demo={demo} />}
+      now={now} timeZone={timeZone} location={location} />}
     {view === 'tasks' && <DueBoard board={board} now={now} timeZone={timeZone} />}
     {view === 'photos' && <PhotoFrame photo={board?.photos?.[fixedView ? 0 : slide.photoIndex]} />}
     {settings.views.length > 1 && settings.views.includes(view) && <div className="board-dots" aria-label={'Board ' + (settings.views.indexOf(view) + 1) + ' of ' + settings.views.length}>
@@ -218,7 +220,17 @@ if (import.meta.env.PROD && window.location.pathname === '/' && !window.location
 }
 
 const path = window.location.pathname.replace(/\/$/, '');
-let page = <App />;
+function Showcase() {
+  const { timeZone, clockFormat, theme } = showcaseBoard.screen;
+  useTheme(theme, showcaseLocation, timeZone);
+  return <main className="dashboard clean-display hub-display">
+    <FamilyHub board={showcaseBoard} now={showcaseNow} location={showcaseLocation}
+      timeZone={timeZone} clockFormat={clockFormat} demo touch="view" />
+    <footer className="footer"><span>Sample household</span></footer>
+  </main>;
+}
+
+let page = new URLSearchParams(window.location.search).get('demo') === '1' ? <Showcase /> : <App />;
 if (path === '/planner') page = <Suspense fallback={<main className="planner">Loading Planner…</main>}><Planner /></Suspense>;
 if (path === '/prepare' || path === '/prepare/index.html') {
   if (window.location.pathname === '/prepare') {

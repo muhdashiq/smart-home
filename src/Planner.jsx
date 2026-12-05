@@ -24,6 +24,7 @@ function routeSection(prepare) {
   if (pairingId(url)) return prepare ? 'account' : 'scan';
   if (url.searchParams.has('state') || url.hash === '#accounts') return 'account';
   const route = url.hash.slice(1);
+  if (route === 'devices' || /^display\/[a-f0-9-]+$/.test(route)) return 'displays';
   if (!prepare && Object.values(tabSections).flat().includes(route)) return route;
   return prepare ? 'tasks' : 'home';
 }
@@ -75,7 +76,7 @@ function Editor({ section, state, item, busy, autoFocus, onSave, onCancel }) {
       return;
     }
     if (section === 'events') values.startAt = new Date(values.startAt).toISOString();
-    if (section === 'events' || section === 'tasks') values.showOnDisplay = Boolean(values.showOnDisplay);
+    if (['events', 'tasks', 'shopping'].includes(section)) values.showOnDisplay = Boolean(values.showOnDisplay);
     if (section === 'events' && values.visibility === 'private') values.showOnDisplay = false;
     if (section === 'tasks' && values.repeat && !values.due) {
       setValidation('Set a due date for a repeating task.');
@@ -109,7 +110,7 @@ function Editor({ section, state, item, busy, autoFocus, onSave, onCancel }) {
       <select name="visibility" value={scope} onChange={event => setScope(event.target.value)}>
         <option value="private">Private · Only me</option><option value="shared">Shared · Household</option>
       </select></label>}
-    {((section === 'events' && scope !== 'private') || (section === 'tasks' && !personalTask)) && <label className="check-label">
+    {((section === 'events' && scope !== 'private') || (section === 'tasks' && !personalTask) || section === 'shopping') && <label className="check-label">
       <input type="checkbox" name="showOnDisplay" defaultChecked={row.showOnDisplay ?? (section === 'events' || !row.id)} />
       Show on shared screens
     </label>}
@@ -238,7 +239,8 @@ export default function Planner({ prepare = false }) {
   const [state, setState] = useState(null);
   const [access, setAccess] = useState('loading');
   const [section, setSection] = useState(() => routeSection(prepare));
-  const [deviceId, setDeviceId] = useState('');
+  const [deviceId, setDeviceId] = useState(() => location.hash.match(/^#display\/([a-f0-9-]+)$/)?.[1] || '');
+  const [initialBoard, setInitialBoard] = useState('');
   const [editing, setEditing] = useState(null);
   const [editingDisplay, setEditingDisplay] = useState(null);
   const revision = useRef(-1);
@@ -297,6 +299,7 @@ export default function Planner({ prepare = false }) {
   useEffect(() => {
     function openPairing() {
       selectSection(routeSection(prepare), false);
+      setDeviceId(location.hash.match(/^#display\/([a-f0-9-]+)$/)?.[1] || '');
     }
 
     window.addEventListener('hashchange', openPairing);
@@ -441,6 +444,7 @@ export default function Planner({ prepare = false }) {
   function selectSection(key, updateUrl = true) {
     if (!prepare && updateUrl && location.hash !== '#' + key) history.pushState(null, '', location.pathname + '#' + key);
     setDeviceId('');
+    setInitialBoard('');
     if (!prepare) window.scrollTo(0,0);
     setMoreOpen(false);
     setSection(key);
@@ -450,7 +454,12 @@ export default function Planner({ prepare = false }) {
     setMessage('');
   }
 
-  function openProfile(profile) { selectSection('displays'); setEditingDisplay(profile); }
+  function openProfile(profile, boardId) {
+    selectSection('layouts');
+    setInitialBoard(boardId || '');
+    setEditingDisplay(profile);
+  }
+  const boardSection = section === 'layouts' || section === 'displays' && (prepare || Boolean(state?.member));
 
   const personName = (id) => state.people.find((person) => person.id === id)?.name;
   const rows = state?.[section]
@@ -496,11 +505,11 @@ export default function Planner({ prepare = false }) {
   const records = access === 'unlocked' && (
       <section className="planner-section" aria-labelledby="section-title">
         <div className="section-heading">
-          <h2 id="section-title">{section === 'displays' && !prepare ? 'Board layouts' : sections.find(([key]) => key === section)?.[1]}</h2>
+          <h2 id="section-title">{boardSection && !prepare ? 'Board layouts' : sections.find(([key]) => key === section)?.[1]}</h2>
           {section !== 'account' && !(state.member && section === 'people') && <div className="form-actions">
 
-            {section === 'displays' && !state.member && <button className="primary" type="button" onClick={() => setEditingDisplay({})} disabled={busy}>Add display</button>}
-            {section !== 'photos' && section !== 'displays' && <button className="primary" ref={addButton} type="button" onClick={event => openEditor(event, section === 'tasks' ? { listId: activeList.id, personId: prepare && myTasks ? actor : '' } : {})} disabled={busy}>Add {({
+            {boardSection && !state.member && <button className="primary" type="button" onClick={() => setEditingDisplay({})} disabled={busy}>Add display</button>}
+            {section !== 'photos' && !boardSection && <button className="primary" ref={addButton} type="button" onClick={event => openEditor(event, section === 'tasks' ? { listId: activeList.id, personId: prepare && myTasks ? actor : '' } : {})} disabled={busy}>Add {({
               events: 'event', tasks: 'task', shopping: 'item', trips: 'trip', people: 'person',
             })[section]}</button>}
           </div>}
@@ -516,7 +525,7 @@ export default function Planner({ prepare = false }) {
         {section === 'account' ? <>{prepare && !state.member && <DeviceManager displays={state.displays} onAccessChange={clearSession} />}
           {!prepare && <>{personControls}{memberAccess}{appearance}<a className="comp-action-link" href="/prepare/">Open Prepare</a></>}
           {!state.member && <TodoistAccounts />}</>
-          : section === 'displays' ? <DisplayManager lists={state.lists} member={state.member} displays={state.displays} editing={editingDisplay}
+          : boardSection ? <DisplayManager initialView={initialBoard} lists={state.lists} member={state.member} displays={state.displays} editing={editingDisplay}
           setEditing={setEditingDisplay} busy={busy} onSave={(screen) => saveRow('displays', screen)}
           onRemove={(screen) => save('displays', state.displays.filter(({ id }) => id !== screen.id))} />
           : section === 'photos' ? <Photos photos={state.photos} busy={busy} onAdd={(photo) => saveRow('photos', photo)}
@@ -610,20 +619,25 @@ export default function Planner({ prepare = false }) {
   </main>;
 
   const tab = Object.keys(tabSections).find(label => tabSections[label].includes(section)) || 'Home';
-  const labels = { ...Object.fromEntries(sections), devices: 'Devices', displays: 'Board layouts', people: 'People' };
+  const labels = { ...Object.fromEntries(sections), displays: 'Paired displays', layouts: 'Board layouts', people: 'People' };
   const unlocked = access === 'unlocked';
   const now = new Date();
   const greet = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
   const name = unlocked && actor && personName(actor)?.split(' ')[0];
   const title = !unlocked ? 'Home Display' : section === 'home' ? greet + (name ? ', ' + name : '') : tab;
   const subtitle = !unlocked ? 'Companion' : 'Our home · ' + now.toLocaleDateString(undefined, { weekday: 'long' });
-  const openDevice = id => { selectSection('devices'); setDeviceId(id); };
-  return <CompanionFrame section={section} title={title} subtitle={subtitle} authenticated={unlocked}
+  const openDevice = id => {
+    selectSection('displays', false);
+    history.pushState(null, '', location.pathname + (id ? '#display/' + encodeURIComponent(id) : '#displays'));
+    setDeviceId(id);
+  };
+  const detail = unlocked && section === 'displays' && !state.member && Boolean(deviceId);
+  return <CompanionFrame section={section} title={title} subtitle={subtitle} authenticated={unlocked} hideHeader={detail}
     disabled={busy} select={selectSection} onScan={unlocked && !state.member && ['Home','Displays'].includes(tab) && section !== 'scan' ? () => selectSection('scan') : null}>
     {sessionControls}
     {unlocked && <>
-      {tab !== 'Home' && <nav className="comp-subnav" aria-label={tab + ' sections'}>
-        {tabSections[tab].filter(key => key !== 'scan' && !(key === 'devices' && state.member)).map(key =>
+      {tab !== 'Home' && !detail && !(tab === 'Displays' && state.member) && <nav className="comp-subnav" aria-label={tab + ' sections'}>
+        {tabSections[tab].filter(key => key !== 'scan' && !(key === 'displays' && state.member)).map(key =>
           <button key={key} disabled={busy} aria-current={key === section ? 'page' : undefined}
             onClick={() => selectSection(key)}>{labels[key]}</button>)}</nav>}
       {section === 'home' ? <CompanionHome state={state} select={selectSection} openDevice={openDevice}
@@ -632,9 +646,9 @@ export default function Planner({ prepare = false }) {
           if (list) setListId(list.id);
           setEditing(list ? { listId: list.id } : {});
         }} />
-        : ['devices','scan'].includes(section) ? state.member ? <p>Use a household operator code to manage devices.</p>
-          : <div className="planner-section"><DeviceManager key={section + deviceId} initialId={deviceId} startOpen={section === 'scan'}
-            displays={state.displays} onEditProfile={openProfile} onPaired={() => { selectSection('devices'); load(); }} onAccessChange={clearSession}/></div>
+        : !boardSection && ['displays','scan'].includes(section) ? state.member ? <p>Use a household operator code to manage devices.</p>
+          : <div className="comp-devices"><DeviceManager key={section} initialId={deviceId} onOpenDevice={openDevice} onScan={() => selectSection('scan')} startOpen={section === 'scan'}
+            displays={state.displays} onSaveProfile={profile => saveRow('displays', profile)} onEditProfile={openProfile} onPaired={() => { selectSection('displays'); load(); }} onAccessChange={clearSession}/></div>
         : records}
     </>}
     {!unlocked && <div className="comp-entry-options">{appearance}<a href="/">Open the display app</a></div>}

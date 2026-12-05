@@ -59,17 +59,17 @@ For iPad use over a local HTTP connection, enter the pairing code if the browser
 ## Use Companion
 
 - **Home** shows your household summary and quick actions. **Add to list** and **Add event** open the corresponding editor. Operators can send a timed night-mode command to a paired display.
-- **Displays** contains board layouts and devices. Choose **Board layouts → Edit display** to manage board rotation, widgets, brightness in sleep mode, touch input, city and time zone. A layout can be assigned to several devices. Open **Devices** to inspect a device, preview its assigned board, change its room, send commands or remove pairing.
+- **Displays** contains board layouts and devices. Choose **Board layouts → Edit display** to manage board rotation, widgets, brightness in sleep mode, touch input, city and time zone. A layout can be assigned to several devices. Open **Displays** and select a paired screen to see its preview, edit a board, send commands or open device settings.
 - **Content** contains the calendar, task lists, shopping, trips and photos. Private events and lists belong to the signed-in member. Share an event or task to make it eligible to appear on a board. **Prepare** provides the existing focused task and shopping workflow.
 - **Household** contains people and account settings. Use the household operator code to manage devices and enroll members. Members use their own codes for private content and can edit boards inside existing profiles.
 
-**Family hub** shows a local clock, world clocks, weather, date, schedule and shared checklist. In portrait it shows the calendar in a stacked layout. The display can rotate through boards, or you can change boards with the arrow keys or a swipe. The iPad Full touch setting enables list checks with a five-second undo. View only allows navigation and expansion. Off ignores touch gestures. Scheduled night mode shows a dim clock. Keep screen awake requests browser wake lock where supported.
+**Family hub** shows a local clock, world clocks, weather and date above a two-day schedule and groceries. Select **Show on shared screens** when adding a shopping item in Companion. Portrait screens show a month calendar, an analog Tokyo clock, a grocery count and shared chores. Open [the sample household](https://home.ashiq.app/?demo=1) for a populated preview. Rotate your phone to switch layouts. The display can rotate through boards, or you can change boards with the arrow keys or a swipe. The iPad Full touch setting enables list checks with a five-second undo. View only allows navigation and expansion. Off ignores touch gestures. Scheduled night mode shows a dim clock. Keep screen awake requests browser wake lock where supported.
 
 The hosted Worker sends change notifications over WebSocket. The local server uses server-sent events. The display fetches the latest authorized snapshot after a notification and also refreshes periodically. A production kiosk caches its last board and public app assets for offline use. Browser storage and device power settings affect offline availability.
 
 ## Local household storage
 
-After upgrading, sign in to Companion once more. Existing hosted display credentials continue to work. Local screens pair on first use.
+This redesign resets previous board selections and themes to Family hub and Daylight. Existing TVs retain their pairing. After upgrading authentication, sign in to Companion once more. Existing hosted display credentials continue to work. Local screens pair on first use.
 
 The server creates its operator code in `.home-display/planner-code.txt`. It imports an existing `.home-display/household-data.json` once into `.home-display/platform.sqlite`. Further edits go to SQLite. Member codes and existing provider credentials use their original local databases. Back up the entire `.home-display/` directory while the server is stopped. When using a trusted reverse proxy that terminates TLS, set `HOME_DISPLAY_ORIGIN` to the public HTTPS origin so sign-in and pairing validate that origin. Use `HOME_DISPLAY_DATA_DIR` to select a different folder for isolated testing.
 

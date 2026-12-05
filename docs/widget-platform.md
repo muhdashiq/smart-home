@@ -2,7 +2,7 @@
 
 ## Build a board
 
-Open **Companion → Displays → Board layouts** and choose **Edit display** on a profile. A profile holds the boards and settings used by its assigned displays. Choose a **Board template** and select **Add board**. Focus starts with an agenda, clock and list. Family hub combines month, list, clock and date widgets. Ambient fills the display with a clock. Blank starts with an empty grid.
+Open **Companion → Displays → Board layouts** and choose **Edit display** on a profile. A profile holds the boards and settings used by its assigned displays. Choose a **Board template** and select **Add board**. Focus starts with an agenda, clock and list. Month planner combines month, list, clock and date widgets. Family hub is the built-in responsive board. Ambient fills the display with a clock. Blank starts with an empty grid.
 
 Choose **Add widget**, select a package, inspect its sample, and choose a supported size and settings. Add the widget to the board. Select a tile in the board map to edit it. **Landscape position** offers the positions where the widget fits. Automatic placement fills available cells in reading order. **Move widget earlier** and **Move widget later** also control how widgets reflow in portrait.
 

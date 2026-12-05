@@ -10,7 +10,7 @@ import { defaultScreen, defaultSleep, sleepingAt, validScreen } from '../src/dis
 import { themes } from '../src/themes.js';
 import { validateManifest } from '../src/widget-manifest.js';
 import { newWidget, upgradeDisplayInstances, widgetCatalog } from '../src/widget-catalog.js';
-import { displayState } from '../server/household-state.js';
+import { displayState, normalizeState } from '../server/household-state.js';
 
 function luminance(hex) {
   const [r, g, b] = hex.slice(1).match(/../g).map(channel => {
@@ -63,6 +63,18 @@ for (const patch of [{ hostApi: { min: 2, max: 3 } }, { capabilities: ['private'
 const galleryState = { displays: [customScreen], photos: [{ id: 'family' }], events: [], tasks: [], people: [] };
 assert.deepEqual(displayState(galleryState).photos, galleryState.photos);
 assert.deepEqual(displayState({ ...galleryState, displays: [{ ...customScreen, views: ['today'] }] }).photos, []);
+
+const previousScreen = { ...customScreen, id: 'kitchen', layoutRevision: undefined, timeZone: 'Europe/London' };
+const updatedState = normalizeState({ ...galleryState, displays: [previousScreen, customScreen], shopping: [
+  { id: 'shared', title: 'Milk', quantity: '2', showOnDisplay: true },
+  { id: 'old', title: 'Old shopping' }, { id: 'private', visibility: 'private', showOnDisplay: true },
+] });
+const kitchen = displayState(updatedState, 'kitchen');
+assert.deepEqual(kitchen.screen.views, ['family']);
+assert.equal(kitchen.screen.timeZone, previousScreen.timeZone);
+assert.deepEqual(kitchen.shopping.map(({ id, quantity }) => [id, quantity]), [['shared', '2']]);
+assert.deepEqual(updatedState.displays.find(({id}) => id === 'default'), customScreen);
+assert.deepEqual(normalizeState(updatedState), updatedState);
 
 const hook = registerHooks({
   resolve(specifier, context, nextResolve) {

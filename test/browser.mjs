@@ -95,7 +95,7 @@ try {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Browser Test Display');
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.form.requestSubmit();`);
-  await waitFor(() => evaluate("document.querySelector('.device-record h4')?.textContent.trim() === 'Browser Test Display'"), 'the new device listing');
+  await waitFor(() => evaluate("document.querySelector('.device-record strong')?.textContent.trim() === 'Browser Test Display'"), 'the new device listing');
   const click = (label) => evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent === ${JSON.stringify(label)})?.click()`);
   const fill = (selector, value) => evaluate(`(() => {
     const input = document.querySelector(${JSON.stringify(selector)});
@@ -143,6 +143,7 @@ try {
   assert.equal(await evaluate("document.querySelector('.planner-section .theme-picker input:checked').value"), 'ember');
   assert.equal(await evaluate("getComputedStyle(document.documentElement).backgroundColor"), 'rgb(32, 21, 16)');
   await click('Displays');
+  await click('Board layouts');
   await click('Add display');
   await waitFor(() => evaluate("Boolean(document.querySelector('.display-editor input'))"), 'display profile editor');
   await fill('input[name=displayName]', 'Night Test');
@@ -183,12 +184,14 @@ try {
   assert.equal(await evaluate("document.querySelector('[name=displayName]').value"), 'Night Test');
   await click('Save display');
   await waitFor(() => evaluate("!document.querySelector('.display-editor') && document.body.textContent.includes('Night Test')"), 'saved sleep profile');
-  await click('Devices');
+  await click('Paired displays');
+  await waitFor(() => evaluate("Boolean(document.querySelector('.device-list-row'))"), 'paired device list');
+  await click('Select');
   await waitFor(() => evaluate("Boolean(document.querySelector('.device-record input'))"), 'device selection');
   await evaluate("document.querySelector('.device-record input').click()");
   await fill('.device-actions select', 'night-test');
   await click('Assign profile');
-  await waitFor(() => evaluate("document.querySelector('.device-record p')?.textContent.includes('Night Test')"), 'remote profile assignment');
+  await waitFor(() => evaluate("document.querySelector('.device-record small')?.textContent.includes('Night Test')"), 'remote profile assignment');
   await fill('.device-actions form input', 'Dinner is ready');
   await click('Send message');
   await waitFor(() => evaluate("document.querySelector('.device-action-status')?.textContent.includes('Display message · pending')"), 'queued message');
@@ -203,7 +206,7 @@ try {
     path: '/api/household',
   });
   await command('Page.bringToFront');
-  await command('Page.navigate', { url: origin + '/?demo=1' });
+  await command('Page.navigate', { url: origin + '/' });
   await waitFor(() => evaluate("Boolean(document.querySelector('.sleep-display .sleep-clock'))"), 'scheduled sleep display');
   assert.match(await evaluate("document.querySelector('.sleep-clock time').textContent"), /^\d{1,2}:\d{2}$/);
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.sleep-clock')).color"), 'rgb(228, 163, 77)');
@@ -248,13 +251,13 @@ try {
   await evaluate('window.reloadTestMarker = true');
   assert.equal(await remoteAction('reload', ''), 200);
   await waitFor(() => evaluate("!window.reloadTestMarker && document.querySelector('.display-notice')?.textContent === 'Dinner is ready'"), 'remote reload');
-  assert.equal(await evaluate('window.location.search'), '?demo=1');
+  assert.equal(await evaluate('window.location.search'), '');
   await waitFor(() => evaluate(`fetch('/api/household/devices').then(response => response.json()).then(({ devices }) =>
     devices.find(({ id }) => id === ${JSON.stringify(deviceId)}).actions.some(({ kind, status }) => kind === 'reload' && status === 'applied'))`),
   'the reloaded display acknowledging the action');
   await command('Page.navigate', { url: origin + '/planner#devices' });
   await waitFor(() => evaluate("Boolean(document.querySelector('.device-record button'))"), 'device list');
-  await click('Displays');
+  await click('Board layouts');
   await waitFor(() => evaluate("Boolean(document.querySelector('.managed-displays'))"), 'display profiles');
 
   // Keep the paired dashboard open while Planner saves edits in the parent page.
@@ -268,7 +271,7 @@ try {
   })()`);
   const frameDocument = id => `document.getElementById(${JSON.stringify(id)}).contentDocument`;
   const paired = frameDocument('paired');
-  await openDisplay('paired', '/?demo=1');
+  await openDisplay('paired', '/');
   await waitFor(() => evaluate(`${paired}.querySelector('.custom-view h1')?.textContent === 'View 1'`), 'paired dashboard');
   await evaluate(`${paired}.documentElement.dataset.openSession = 'paired'`);
 
@@ -311,7 +314,7 @@ try {
   await click('Save display');
   await waitFor(() => evaluate("!document.querySelector('.display-editor') && !!document.querySelector('input[aria-label=\"Hall link\"]')"), 'saved Hall profile');
   const hall = frameDocument('hall');
-  await openDisplay('hall', '/?display=hall&preview=1&demo=1');
+  await openDisplay('hall', '/?display=hall&preview=1');
   const hallLayout = `${hall}.querySelector('.custom-view h1')?.textContent === 'Hall clock'
     && Boolean(${hall}.querySelector('.layout-stack .size-wide .clock-card'))`;
   await waitFor(() => evaluate(hallLayout), 'independent Hall layout');
@@ -375,19 +378,26 @@ try {
     return fetch('/api/household/planner', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(state)})
       .then(r => { if(!r.ok) throw new Error('Legacy fixture failed'); });
   })`);
-  await openDisplay('legacy', '/?display=legacy&preview=1&demo=1');
-  await waitFor(() => evaluate(`${frameDocument('legacy')}.querySelectorAll('.board > .panel').length === 4`), 'legacy Today layout');
-  console.log('Chrome passed live profile editing, view reordering and rotation, two independent saved screens, and legacy Today rendering.');
+  await openDisplay('legacy', '/?display=legacy&preview=1');
+  await waitFor(() => evaluate(`${frameDocument('legacy')}.querySelector('.family-hub .hub-agenda') !== null`), 'legacy Today layout');
+  console.log('Chrome passed live profile editing, view reordering and rotation, two independent saved screens, and the upgrade from an old Today layout to Family hub.');
 
-  await click('Devices');
-  await waitFor(() => evaluate("Boolean(document.querySelector('.device-record button'))"), 'device list after layout review');
-  await evaluate("window.confirm = () => true; document.querySelector('.device-record button[aria-label^=Remove]').click()");
+  await click('Paired displays');
+  await waitFor(() => evaluate("Boolean(document.querySelector('.device-list-row'))"), 'device list after layout review');
+  await clickSelector('button[aria-label="Open Browser Test Display"]');
+  await waitFor(() => evaluate("document.querySelector('.device-detail-name h1')?.textContent === 'Browser Test Display'"), 'display detail');
+  assert.equal(await evaluate("document.querySelectorAll('.device-quick-controls button').length"), 4);
+  assert.equal(await evaluate("document.querySelectorAll('.device-boards button').length"), 2);
+  await click('Next board');
+  await waitFor(() => evaluate("!!document.querySelector('.device-preview iframe')?.contentDocument?.querySelector('.custom-view h1')"), 'remote board change in live device preview');
+  await clickSelector('.device-toolbar button[aria-label="Device settings"]');
+  await evaluate('window.confirm = () => true');
+  await click('Remove display');
   await waitFor(() => evaluate("document.body.textContent.includes('Browser Test Display was removed.') && !document.querySelector('.device-record')"), 'device removal');
   assert.equal((await fetch(origin + '/api/household/display', { headers: { Cookie: cookie } })).status, 401);
   console.log('Chrome passed pairing, sleep scheduling and colors, remote assignment, wake and message actions, reload acknowledgement, fullscreen, and removal.');
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await command('Page.navigate', {url: origin + '/planner#people'});
-  await command('Page.reload');
+  await command('Page.navigate', {url: origin + '/planner?journey=membership#people'});
   await waitFor(() => evaluate("document.querySelector('#section-title')?.textContent === 'Family'"), 'household people');
   await click('Add person');
   await fill('input[name=name]', 'Mobile member');

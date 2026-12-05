@@ -14,6 +14,10 @@ const paths = {
   Night: 'M20.5 14a8.8 8.8 0 0 1-11-11 9.2 9.2 0 1 0 11 11z',
   Arrow: 'm9 5 7 7-7 7',
   Back: 'm14 5-7 7 7 7',
+  Settings: 'M9 3h6l.8 3 2.8.6 2 3-2 2.4.4 2.9-2.8 2.3-2.8-.5L12 21l-2.5-3.3-2.8.5-2.8-2.3.4-2.9-2-2.4 2-3 2.8-.6z M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0',
+  Switch: 'M3 7h15l-4-4 M21 17H6l4 4',
+  Expand: 'M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5',
+  Sun: 'M12 2v2 M12 20v2 M2 12h2 M20 12h2 M16 12a4 4 0 1 0-8 0 4 4 0 0 0 8 0',
   Brand: 'M3 3.5h8v7H3z M14 3.5h7v7h-7z M3 13.5h13v7H3z M19 13.5h2v7h-2z',
 };
 export function Icon({ name, size = 22 }) {
@@ -22,13 +26,17 @@ export function Icon({ name, size = 22 }) {
 
 export const tabSections = {
   Home: ['home'],
-  Displays: ['displays', 'devices', 'scan'],
+  Displays: ['displays', 'layouts', 'scan'],
   Content: ['events', 'tasks', 'shopping', 'trips', 'photos'],
   Household: ['people', 'account'],
 };
 
+export function deviceOnline(device) {
+  return Boolean(device.connected && device.lastSeen && Date.now() - device.lastSeen < 90000);
+}
+
 export function DeviceStatus({ device }) {
-  const online = device.connected && device.lastSeen && Date.now() - device.lastSeen < 90000;
+  const online = deviceOnline(device);
   return <span className={'comp-status' + (online ? ' online' : '')}>
     {online ? 'Online' : !device.connected ? 'Waiting for display' : device.lastSeen ? 'Offline' : 'Awaiting first sync'}
   </span>;
@@ -44,7 +52,7 @@ export function MiniBoard({ profile }) {
   </span>;
 }
 
-export function CompanionFrame({ section, title, subtitle, select, onScan, authenticated, disabled, children }) {
+export function CompanionFrame({ section, title, subtitle, select, onScan, authenticated, disabled, hideHeader, children }) {
   const current = Object.keys(tabSections).find(tab => tabSections[tab].includes(section)) || 'Home';
   return <main className={'planner companion' + (!authenticated ? ' companion-entry' : '')}>
     <div className="comp-rail">
@@ -55,9 +63,9 @@ export function CompanionFrame({ section, title, subtitle, select, onScan, authe
         </button>)}</nav>}
     </div>
     <div className="comp-main">
-      <header className="comp-head"><div><p>{subtitle}</p><h1>{title}</h1></div>
+      {!hideHeader && <header className="comp-head"><div><p>{subtitle}</p><h1>{title}</h1></div>
         {onScan && <button className="comp-scan" onClick={onScan} disabled={disabled} aria-label="Scan a display QR code"><Icon name="Scan"/><span>Scan</span></button>}
-      </header>
+      </header>}
       {children}
     </div>
   </main>;
@@ -126,7 +134,7 @@ export function CompanionHome({ state, select, add, openDevice, openProfile, onA
   </button>;
   return <div className="comp-home">
     <section><div className="comp-section-title"><h2>{devices.length || account?.available ? 'Your displays' : 'Your boards'}</h2>
-      <button className="comp-link" onClick={() => select(devices.length ? 'devices' : 'displays')}>View all <Icon name="Arrow" size={15}/></button></div>
+      <button className="comp-link" onClick={() => select(manage ? 'displays' : 'layouts')}>View all <Icon name="Arrow" size={15}/></button></div>
       {loadError && <p role="status" className="planner-message">{loadError}</p>}
       <div className="comp-display-strip">{devices.length ? devices.map(device => card(
         state.displays.find(p => p.id === (device.profileId || 'default')), device.name, <DeviceStatus device={device}/>, () => openDevice(device.id), device.id))

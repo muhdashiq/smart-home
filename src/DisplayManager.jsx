@@ -94,7 +94,7 @@ function nextId(name, displays) {
   return id;
 }
 
-function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, lists, member }) {
+function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, lists, member, initialView }) {
   const [draft, setDraft] = useState(() => display ? upgradeDisplayInstances(display) : { ...defaultScreen, id: '', name: '' });
   const [validation, setValidation] = useState('');
   const [invalidView, setInvalidView] = useState(null);
@@ -147,7 +147,7 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, li
       </div>
     </div>
     {validation && <p className="planner-message" role="status">{validation}</p>}
-    <ViewBuilder lists={lists} draft={draft} onChange={setDraft} invalidView={invalidView}
+    <ViewBuilder initialView={initialView} lists={lists} draft={draft} onChange={setDraft} invalidView={invalidView}
       todayOptions={<OptionList label="Today widgets" options={widgetOptions} selected={draft.widgets} onChange={value => update('widgets', value)} />} />
     {!member && <details className="profile-settings"><summary>Profile settings</summary>
     <div className="form-grid">
@@ -194,7 +194,7 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, li
   </form>;
 }
 
-export default function DisplayManager({ displays, editing, setEditing, busy, onSave, onRemove, lists = [], member }) {
+export default function DisplayManager({ displays, editing, setEditing, busy, onSave, onRemove, lists = [], member, initialView }) {
   const [devices, setDevices] = useState([]);
   useEffect(() => {
     if (member) return;
@@ -215,7 +215,7 @@ export default function DisplayManager({ displays, editing, setEditing, busy, on
 
   return <>
 
-    {editing && <DisplayEditor lists={lists} member={member} key={editing.id || 'new'} display={editing.id ? editing : null} displays={displays} assigned={assignedTo(editing.id)}
+    {editing && <DisplayEditor initialView={initialView} lists={lists} member={member} key={editing.id || 'new'} display={editing.id ? editing : null} displays={displays} assigned={assignedTo(editing.id)}
       busy={busy} onCancel={() => setEditing(null)} onSave={async (display) => {
         if (await onSave(display)) setEditing(null);
       }} />}

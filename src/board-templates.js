@@ -2,7 +2,7 @@ import { newWidget } from './widget-catalog.js';
 
 export const templates = {
   Focus: [['calendar','XL'],['clock','M'],['list','M']],
-  'Family hub': [['calendar','L',{mode:'Month'}],['list','L'],['clock','S'],['calendar','S',{mode:'Date'}],['clock','W',{city:'London'}]],
+  'Month planner': [['calendar','L',{mode:'Month'}],['list','L'],['clock','S'],['calendar','S',{mode:'Date'}],['clock','W',{city:'London'}]],
   Ambient: [['clock','F',{style:'Ambient'}]],
   Blank: [],
   'Flexible grid': [['clock','compact']],

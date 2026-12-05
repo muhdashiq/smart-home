@@ -1,0 +1,26 @@
+main.sleep-display { display: block; padding: 0; overflow: hidden; background: #070908; }
+.sleep-display .sleep-clock.night-face {
+  display: flex; flex-direction: column; justify-content: space-between;
+  min-height: 100vh; padding: 7.77778vh 5.625vw;
+  font: 400 clamp(16px,1.5625vw,48px)/normal Inter,sans-serif;
+  letter-spacing: normal; text-align: start;
+}
+.night-head, .night-foot { display: flex; align-items: center; justify-content: space-between; gap: 1em; }
+.night-head, .night-foot, .night-time > span { color: color-mix(in srgb,currentColor 90%,#070908); }
+.night-wake, .night-cities { display: inline-flex; align-items: center; gap: .5em; white-space: nowrap; }
+.night-wake svg { width: 1em; height: 1em; }
+.night-time {
+  display: flex; align-items: flex-end; justify-content: center;
+  gap: 1.40625vw; font-family: Sora,sans-serif; font-variant-numeric: tabular-nums;
+}
+.night-time time { font-size: min(23.4375vw,41.667vh); line-height: .8; font-weight: 200; letter-spacing: -.05em; }
+.night-time > span { font-size: min(3.125vw,5.556vh); font-weight: 300; padding-bottom: 1.94444vh; line-height: normal; }
+.night-foot { font-size: clamp(15px,1.40625vw,40px); align-items: flex-end; }
+.night-cities { gap: 2.5vw; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.night-next { overflow-wrap: anywhere; }
+@media (max-width:700px), (orientation:portrait) {
+  .night-foot { flex-wrap: wrap; gap: .9em; }
+  .night-cities { width: 100%; justify-content: space-between; margin: 0; }
+  .night-time { gap: 1.5vw; }
+  .night-time > span { font-size: 4vw; padding-bottom: .3em; }
+}

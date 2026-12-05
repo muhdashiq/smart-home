@@ -39,13 +39,13 @@ function WidgetSettings({ widget, accounts, edit, fits, lists }) {
   </>;
 }
 
-export default function ViewBuilder({ draft, onChange, todayOptions, invalidView, lists = [] }) {
+export default function ViewBuilder({ draft, onChange, todayOptions, invalidView, lists = [], initialView }) {
   const custom = draft.customViews || [];
-  const [active, setActive] = useState(draft.views[0]);
+  const [active, setActive] = useState(initialView || draft.views[0]);
   const [expanded, setExpanded] = useState(null);
   const [template, setTemplate] = useState('Focus');
   const [mode, setMode] = useState('edit');
-  const [mobileDetail, setMobileDetail] = useState(false);
+  const [mobileDetail, setMobileDetail] = useState(Boolean(initialView));
   const [notice, setNotice] = useState('');
   const [accounts, setAccounts] = useState([]);
   const [accountError, setAccountError] = useState('');
@@ -89,7 +89,7 @@ export default function ViewBuilder({ draft, onChange, todayOptions, invalidView
   }
   function removeView() {
     const enabled = draft.views.filter(id => id !== active);
-    const views = enabled.length ? enabled : ['today'];
+    const views = enabled.length ? enabled : ['family'];
     onChange({ ...draft, views, customViews: custom.filter(item => item.id !== active) });
     selectView(views[0]);
     setNotice(name + ' removed.');

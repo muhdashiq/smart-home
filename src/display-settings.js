@@ -14,11 +14,12 @@ export const widgetOptions = [
 export const rotationOptions = [10, 15, 25, 45, 60];
 export const sleepColors = { red: '#e85757', amber: '#e4a34d' };
 export const clockFormats = ['12', '24'];
-export const defaultSleep = { enabled: false, start: '22:30', end: '06:30', color: 'red', dimness: 65 };
+export const defaultSleep = { enabled: false, start: '22:30', end: '06:30', color: 'red', dimness: 0 };
 export const actionDurations = [15, 30, 60, 120];
 export const actionModes = ['sleep', 'wake', 'schedule'];
 
 export const defaultScreen = {
+  layoutRevision: 2,
   id: 'default',
   name: 'Default display',
   widgets: ['clock', 'current', 'event', 'forecast'],
@@ -32,6 +33,14 @@ export const defaultScreen = {
   clockFormat: '12',
   sleep: defaultSleep,
 };
+
+export function upgradeScreenLayout(screen) {
+  if (screen.layoutRevision === defaultScreen.layoutRevision) return screen;
+  const sleep = screen.sleep || defaultSleep;
+  return { ...screen, layoutRevision: defaultScreen.layoutRevision, views: ['family'], theme: defaultScreen.theme,
+    sleep: sleep.dimness === 65 && sleep.color === 'red' ? { ...sleep, dimness: defaultSleep.dimness } : sleep,
+  };
+}
 
 export function validSleep(sleep) {
   const validTime = (time) => typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time);

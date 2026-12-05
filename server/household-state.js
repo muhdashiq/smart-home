@@ -1,5 +1,5 @@
 import { migrateLists } from './task-lists.js';
-import { defaultScreen, validScreen } from '../src/display-settings.js';
+import { defaultScreen, upgradeScreenLayout, validScreen } from '../src/display-settings.js';
 
 import { widgetCatalog } from '../src/widget-catalog.js';
 
@@ -13,9 +13,9 @@ function validCollection(rows) {
 
 export function normalizeState(state) {
   state = migrateLists(state);
-  const displays = Array.isArray(state.displays) ? state.displays : [];
+  const displays = (Array.isArray(state.displays) ? state.displays : []).map(upgradeScreenLayout);
   return displays.some((screen) => screen.id === defaultScreen.id)
-    ? state
+    ? { ...state, displays }
     : { ...state, displays: [defaultScreen, ...displays] };
 }
 
@@ -34,15 +34,21 @@ export function displayState(state, screenId = 'default', includePhotos = false)
   const screen = state.displays.find(({ id }) => screenId === id);
   if (!screen) return { revision: state.revision, screen: null };
   const family = new Set((state.lists || []).filter(list => list.visibility === 'family').map(list => list.id));
+  const sharedItems = state.tasks.filter(task => family.has(task.listId || 'family') && task.showOnDisplay)
+    .map(({ id, title, due, personId, listId, repeat, completedAt }) => ({
+      id, title, due, personId, listId, repeat, completedAt,
+      listTitle: state.lists?.find(list => list.id === listId)?.title,
+    }));
   return {
     revision: state.revision,
     screen,
     people: state.people.map(({ id, name }) => ({ id, name })),
     events: state.events.filter(event => event.visibility !== 'private' && event.showOnDisplay !== false)
       .map(({ id, title, startAt, endAt, personId, person, location }) => ({ id, title, startAt, endAt, personId, person, location })),
-    sharedItems: state.tasks.filter(task => family.has(task.listId || 'family') && task.showOnDisplay && !task.completedAt)
-      .map(({ id, title, due, personId, listId }) => ({ id, title, due, personId, listId,
-        listTitle: state.lists?.find(list => list.id === listId)?.title })),
+    shopping: (state.shopping || []).filter(item => item.showOnDisplay === true && item.visibility !== 'private')
+      .map(({ id, title, quantity, completedAt, personId }) => ({ id, title, quantity, completedAt, personId })),
+    sharedItems: sharedItems.filter(item => !item.completedAt),
+    completedSharedItems: sharedItems.filter(item => Date.parse(item.completedAt) >= Date.now() - 8 * 86400000),
     tasks: state.tasks.filter((task) => (!task.listId || family.has(task.listId)) && task.showOnDisplay && task.due && !task.completedAt)
       .map(({ id, title, due, personId }) => ({ id, title, due, personId })),
     photos: includePhotos || screen.views.includes('photos') || screen.customViews?.some(view => screen.views.includes(view.id) && view.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('photos'))) ? state.photos : [],
