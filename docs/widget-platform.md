@@ -1,0 +1,84 @@
+# Screen and widget platform
+
+## First release in this checkout
+
+A screen is a reusable display profile. In **Planner → Displays**, create or edit a display, select **Add view**, name it, and choose a grid or a vertical stack. Each new view starts with a clock. Pick another type from **Widget catalog**, select **Add widget**, then choose its size, update interval and transition. A type can appear more than once. Use **Views** to enable and order custom and built-in views together. Save the display, preview it, and assign it to a paired device in **Account**.
+
+A grid uses three columns on a wide display. Compact, wide and full occupy one, two and three columns. Stacked views and narrow screens use a single column. An installation supports up to 12 custom views per profile and 12 instances per view. Existing profiles continue to use their saved Today, Tasks due and Photo frame settings.
+
+| Widget | What a viewer sees | Published sizes | Update choices while visible |
+| --- | --- | --- | --- |
+| Clock | Local date and time in the screen’s time zone and 12/24-hour format | Compact, wide | On the minute |
+| Current weather | City, conditions, temperature, feels-like temperature and daily range | Compact, wide | 15, 30 or 60 minutes |
+| Weather forecast | Next four forecast hours with rain chance and three upcoming daily ranges | Wide, full | 15, 30 or 60 minutes |
+| To-do | Up to six incomplete, display-enabled tasks due today or earlier, with owner and due status | Wide, compact | Read the newest household snapshot every 10 seconds, 1 minute or 5 minutes |
+| Photos | One household image with caption, or instructions for adding the first photo | Wide, full, compact | Advance every 10, 30 or 60 seconds |
+
+The host applies the selected entry transition on mount. Photos also transition when the displayed photo changes. Reduced-motion preferences disable these effects. Household sync and device revocation keep their existing cadence independently of widget presentation. Weather uses the existing city cache and shows sample or stale status when appropriate. A display with multiple weather instances may make duplicate network requests.
+
+## Connecting Todoist to a to-do widget
+
+1. In **Planner → Account → Todoist accounts**, enter a recognizable label such as Personal or Work and choose **Connect Todoist account**. On Todoist’s consent page, confirm the intended Todoist identity and grant read-only access. Repeat for another account.
+2. Open **Planner → Displays**, edit a custom view and select **Task account** on each to-do widget. Save the profile. **Household tasks** preserves the existing due-today and overdue list. A connected account displays up to six active tasks from Todoist in the order its API returns, including undated tasks.
+3. **Reconnect** renews authorization under the existing connection ID, so saved widget selections continue working. **Disconnect** removes Home Display’s stored credential. A widget still assigned to that ID shows a disconnected message on its next refresh. Select another account or household tasks to replace it. Provider-side grants can also be revoked in Todoist.
+
+### Server configuration
+
+Register a Todoist OAuth application and add the exact Planner redirect URL for each deployment, for example `https://home.example.org/planner`. For local testing use the same loopback hostname and port for Planner and the registered callback, for example `http://127.0.0.1:5173/planner`. Home Display requests `data:read` and uses an authorization code with PKCE. [Todoist OAuth documentation](https://developer.todoist.com/api/v1/#tag/Authorization)
+
+Configure these three server secrets in the Worker bindings or the environment of the local Vite process. Restart the local process after changing its environment.
+
+| Secret | Value |
+| --- | --- |
+| `TODOIST_CLIENT_ID` | Registered application’s client ID |
+| `TODOIST_CLIENT_SECRET` | Registered application’s client secret |
+| `WIDGET_TOKEN_KEY` | Base64 encoding of 32 random bytes, generated once per deployment, for example with `openssl rand -base64 32` |
+
+Keep the encryption key available across restarts and backups. Replacing it requires reconnecting accounts. Credentials are encrypted with AES-GCM in the household Durable Object or the local household’s SQLite file. Displays receive task titles, dates and IDs through a separate endpoint. Connected tasks stay in memory until their next refresh or the widget unmounts. The display’s offline snapshot excludes these tasks. On the Worker, a paired display can retrieve a private feed only for a widget enabled on its assigned profile. The local development server requires an unlocked Planner session to retrieve private feeds.
+
+## Contribution path available today
+
+1. Copy the clock example in `src/widgets/clock/`. Give the manifest a unique `publisher/widget` package ID, a numeric major.minor.patch release, and an inclusive host API range. The current host API is 1. List supported sizes, transitions and intervals in seconds, with the default first.
+2. Declare the data the renderer uses. The host passes the screen time, clock format, widget instance and resolved settings. The `weather` capability adds the screen location and demo flag. The `tasks`, `people` and `photos` capabilities add the corresponding arrays to the renderer’s `board` prop. These declarations describe props for reviewed, bundled JavaScript. The isolated third-party runtime is a later milestone.
+3. Define optional boolean settings with a label and default. The example clock’s **Show date** setting defaults to true. Planner builds the controls from the schema, and both the Worker and local server validate saved values. When extending a released widget, give new settings defaults and retain previously supported sizes, intervals, transitions and keys until a migration has shipped.
+4. Register the manifest in `src/widget-catalog.js` and the React renderer under the same type in `src/WidgetView.jsx`. Keep that type stable because saved profiles reference it. Instance IDs identify individual tiles when users reorder them. Opening an older profile in Planner assigns IDs in the draft. Saving persists them, and cancelling leaves the original profile intact.
+5. Run the commands below from the repository root. Open `/?widget-preview=1` on the local development server. Choose the renderer to see all its declared sizes with synthetic data. Select **Simulate first tile failing**, confirm the other sizes still render, clear the checkbox, and select **Retry widget**. The preview works without pairing or a Planner account.
+
+```sh
+pnpm widget:check src/widgets/clock/manifest.json
+pnpm dev
+```
+
+Run `pnpm test` before submitting the manifest, renderer and browser scenario for maintainer review. The production build validates the bundled catalog. The developer preview and existing profile workflows are exercised in Chrome. An independent contributor walkthrough and contract sign-off are pending.
+
+## Development plan
+
+Each milestone below has a release decision. Start the connection and publisher work after agreeing on a first provider and who will operate the catalog.
+
+| Milestone | Implementation and dependencies | Acceptance evidence |
+| --- | --- | --- |
+| 1. Validate screen composition | Exercise this release with a household editor. Create two screens, reuse a widget in different views, reorder rotation, and edit a profile while its display is open. Measure readability at actual viewing distance. | Reload preserves each screen independently. A paired TV receives the new configuration. A pre-platform profile still renders correctly. Record any clipping by device and size. |
+| 2. Stabilize the widget contract | Give each instance a stable ID and each package a publisher-qualified ID, version, supported host API range, configuration schema, data capabilities, sizes and transitions. Provide a local preview fixture and manifest validator that contributors can run without household data. | A contributor can build and preview a sample widget in every declared size. The host rejects incompatible versions, preserves old settings during upgrade, and contains renderer errors within one tile. |
+| 3. Add household-owned connections | Start with one read-only task provider. Add **Connections → Connect account** in Planner, provider consent, a named connection and an instance-level connection picker. Store encrypted credentials server-side. Bind callbacks to the initiating session and household. Send only normalized display fields to the client. Support reconnect, rotate and disconnect. | Two widgets can select different accounts. Disconnecting one stops its refreshes and removes its private cached data on next sync. Expiry prompts the editor to reconnect. Test wrong-household access, provider denial and simultaneous token refresh. |
+| 4. Schedule data independently of playback | Introduce a shared fetch coordinator keyed by provider, connection and settings. Persist next-due and last-success times. Add fixed intervals first, then time-zone-aware schedules if needed. Deduplicate concurrent requests, respect provider retry hints, back off on failures and expose freshness per widget. | Two screens sharing a connection reuse eligible results. Updates continue while views are hidden. With the network disconnected, displays show the last allowed snapshot and its age. Restarting during a refresh yields one consistent result. |
+| 5. Publish third-party widgets | Ship a versioned SDK, example package, preview harness and publisher submission flow. Show identity, requested capabilities, sizes and sample output during install. Run third-party presentation in an isolated origin with a narrow message contract. Route private data through approved adapters. Pin installed versions and provide staged upgrade, withdrawal and rollback. | An external developer publishes a reviewed version without changing the host. A household installs it and chooses a published size. Revoking a capability blocks further access. A broken release can be rolled back while other widgets continue rendering. |
+| 6. Pilot and release | Enable the catalog for a pilot household and one paired screen. Track refresh latency, failure count, last success and installed version without storing private payloads in logs. Expand after device and credential-lifecycle reviews pass. | Roll back the pilot to a known-good version, restore its saved layout, and verify offline recovery on the target TV and iPad. |
+
+## Composition review results, 5 December 2026
+
+The production build passed an automated Chrome walkthrough with a synthetic household. Planner saved a second, stacked clock profile while a paired dashboard was open. Changing the paired profile to rotate between a bedside clock and a five-widget view reached that dashboard without reloading the page. Both profiles retained their layouts after reload, and the original default profile rendered its four Today cards.
+
+The walkthrough exposed horizontal clipping in the compact current-weather widget at 768 px. After adjusting the icon and wrapping, the five starter cards passed the horizontal overflow check at 390, 768 and 1920 px with sample weather and empty task and photo states. Planner now labels view rotation, widget refresh and photo changes separately.
+
+The remaining composition acceptance work is a household editor walkthrough and a viewing-distance check on the physical iPad and Samsung TV with representative tasks and photos. The automated scenario is in `test/browser.mjs` and runs with `pnpm test`.
+
+## Proposed review
+
+| Review | Participants and exercise | Decision |
+| --- | --- | --- |
+| Product walkthrough, 30 minutes | A household editor and a designer build a kitchen view with clock and forecast, then a second view with tasks and photos. Change the photo cadence, disable a view and assign the profile to a device. Observe whether the editor distinguishes screen rotation from widget refresh. | Approve the composition model and wording, or record the specific interaction to revise. |
+| Engineering and contributor review, 45 minutes | A frontend maintainer, backend maintainer and external developer trace one manifest through validation, installation, refresh and rendering. Review identity, schema evolution, update limits, fallback UI and older TV browser support. | Freeze the first SDK contract only after a contributor completes the sample using the documented interface. |
+| Connection design review, 45 minutes | The provider integration owner and security reviewer trace consent, storage, data projection, revocation and offline copies for the first private provider. Agree on how long household data may remain visible on a disconnected screen. | Approve the credential model and retention policy before enabling private providers in the catalog. |
+| Hardware acceptance, 30 minutes plus overnight run | QA tests the smallest iPad and target Samsung TV, using real photos, long task titles, the largest layout, reduced motion, sleep/wake and a network interruption. Run rotation overnight and inspect memory and request counts. | Ship to the pilot when all widgets remain readable, device actions work and reconnection restores fresh data. |
+
+For the first walkthrough, use the local production build and a test household. Capture a short recording of creating a view, screenshots from the two target devices, and a list of decisions with owners. Independent publication and additional private providers are later milestones.

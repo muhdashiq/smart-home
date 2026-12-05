@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
-import { defaultScreen, displayPath, rotationOptions, viewOptions, widgetOptions } from './display-settings';
+import { wallTime } from './date-time';
+import ThemePicker from './ThemePicker';
+import React, { useEffect, useState } from 'react';
+import { defaultScreen, defaultSleep, displayPath, rotationOptions, validSleep, viewOptions, widgetOptions } from './display-settings';
+import { householdRequest } from './household';
+import { upgradeDisplayInstances } from './widget-catalog';
+import ViewBuilder from './ViewBuilder';
+import SleepClock from './SleepClock';
 import { findCities } from './weather';
 
 function OptionList({ label, options, selected, onChange }) {
@@ -87,9 +93,10 @@ function nextId(name, displays) {
   return id;
 }
 
-function DisplayEditor({ display, displays, busy, onSave, onCancel }) {
-  const [draft, setDraft] = useState(() => display || { ...defaultScreen, id: '', name: '' });
+function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) {
+  const [draft, setDraft] = useState(() => display ? upgradeDisplayInstances(display) : { ...defaultScreen, id: '', name: '' });
   const [validation, setValidation] = useState('');
+  const sleep = draft.sleep || defaultSleep;
 
   function update(field, value) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -109,27 +116,68 @@ function DisplayEditor({ display, displays, busy, onSave, onCancel }) {
       setValidation('Enter a time zone such as Asia/Kolkata, or leave it blank.');
       return;
     }
+    if (!validSleep(sleep)) {
+      setValidation('Choose different start and wake times to enable sleep mode.');
+      return;
+    }
     setValidation('');
-    onSave({ ...draft, id: draft.id || nextId(name, displays), name, timeZone: zone });
+    onSave({ ...draft, id: draft.id || nextId(name, displays), name, timeZone: zone, sleep });
+  }
+
+  function updateSleep(key, value) {
+    update('sleep', { ...sleep, [key]: value });
   }
 
   return <form className="edit-form display-editor" onSubmit={submit}>
+    {assigned.length > 0 && <p className="planner-muted">Devices using this profile · {assigned.map(({ name }) => name).join(', ')}</p>}
     <div className="form-grid">
       <label>Display name<input value={draft.name} maxLength={80} required
         onChange={(event) => update('name', event.target.value)} /></label>
       <label>Clock time zone<input value={draft.timeZone || ''} maxLength={80} placeholder="Household default"
         onChange={(event) => update('timeZone', event.target.value)} /></label>
-      <label>Time per view<select value={draft.seconds} onChange={(event) => update('seconds', Number(event.target.value))}>
+      <label>Clock format<select value={draft.clockFormat || defaultScreen.clockFormat}
+        onChange={(event) => update('clockFormat', event.target.value)}>
+        <option value="12">12-hour</option><option value="24">24-hour</option>
+      </select></label>
+      <label>Rotate views every<select value={draft.seconds} onChange={(event) => update('seconds', Number(event.target.value))}>
         {rotationOptions.map((seconds) => <option key={seconds} value={seconds}>{seconds} seconds</option>)}
       </select></label>
     </div>
     <label className="check-label"><input type="checkbox" checked={draft.large}
       onChange={(event) => update('large', event.target.checked)} /> Larger text for TV</label>
+    <label className="check-label"><input type="checkbox" checked={Boolean(draft.keepAwake)}
+      onChange={(event) => update('keepAwake', event.target.checked)} /> Keep screen awake when supported</label>
+    <ThemePicker label="Display appearance" value={draft.theme} onChange={value => update('theme', value)} />
     <div className="display-fields">
-      <OptionList label="Views" options={viewOptions} selected={draft.views} onChange={(value) => update('views', value)} />
+      <OptionList label="Views" options={[...viewOptions, ...(draft.customViews || []).map(view => [view.id, view.name])]} selected={draft.views} onChange={(value) => update('views', value)} />
       <OptionList label="Today widgets" options={widgetOptions} selected={draft.widgets} onChange={(value) => update('widgets', value)} />
     </div>
+    <ViewBuilder views={draft.customViews || []} change={customViews => {
+      const enabled = draft.views.filter(id => viewOptions.some(([key]) => key === id) || customViews.some(view => view.id === id));
+      for (const view of customViews) {
+        if (!draft.customViews?.some(existing => existing.id === view.id)) enabled.push(view.id);
+      }
+      setDraft({ ...draft, customViews, views: enabled.length ? enabled : ['today'] });
+    }} />
     <LocationPicker location={draft.location} onChange={(value) => update('location', value)} />
+    <fieldset className="screen-checks sleep-settings">
+      <legend>Sleep mode</legend>
+      <label className="check-label"><input type="checkbox" checked={sleep.enabled}
+        onChange={(event) => updateSleep('enabled', event.target.checked)} /> Run every day</label>
+      <p className="planner-muted">Uses this display’s clock time zone. The dashboard dims to a clock during these hours.</p>
+      <div className="form-grid">
+        <label>Sleep time<input type="time" value={sleep.start} required onChange={(event) => updateSleep('start', event.target.value)} /></label>
+        <label>Wake time<input type="time" value={sleep.end} required onChange={(event) => updateSleep('end', event.target.value)} /></label>
+        <label>Clock color<select value={sleep.color} onChange={(event) => updateSleep('color', event.target.value)}>
+          <option value="red">Red</option><option value="amber">Amber</option>
+        </select></label>
+        <label>Dimness ({sleep.dimness}%)<input type="range" min="0" max="90" step="5" value={sleep.dimness}
+          onChange={(event) => updateSleep('dimness', Number(event.target.value))} /></label>
+      </div>
+      <div className="sleep-preview" aria-label="Sleep mode preview">
+        <SleepClock settings={sleep} time={draft.clockFormat === '24' ? '22:30' : '10:30 PM'} />
+      </div>
+    </fieldset>
     {validation && <p className="planner-message" role="status">{validation}</p>}
     <div className="form-actions">
       <button className="primary" type="submit" disabled={busy}>Save display</button>
@@ -139,30 +187,54 @@ function DisplayEditor({ display, displays, busy, onSave, onCancel }) {
 }
 
 export default function DisplayManager({ displays, editing, setEditing, busy, onSave, onRemove }) {
+  const [devices, setDevices] = useState([]);
+  useEffect(() => {
+    let active = true;
+    function loadDevices() {
+      householdRequest('devices').then((account) => {
+        if (active) setDevices(account.devices);
+      }).catch(() => {});
+    }
+    loadDevices();
+    const timer = window.setInterval(loadDevices, 8000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  const assignedTo = (id) => devices.filter(({ profileId }) => profileId === id);
+
   return <>
-    <p className="planner-muted">Open a display’s link once on its TV or iPad. Future changes appear on that screen automatically. Existing bookmarks use the default display.</p>
-    {editing && <DisplayEditor key={editing.id || 'new'} display={editing.id ? editing : null} displays={displays}
+    <p className="planner-muted">Manage reusable display profiles here. Assign profiles to paired TVs and iPads under Account.</p>
+    {editing && <DisplayEditor key={editing.id || 'new'} display={editing.id ? editing : null} displays={displays} assigned={assignedTo(editing.id)}
       busy={busy} onCancel={() => setEditing(null)} onSave={async (display) => {
         if (await onSave(display)) setEditing(null);
       }} />}
     <ul className="record-list managed-displays">
-      {displays.map((display) => <li key={display.id}>
+      {displays.map((display) => {
+        const assigned = assignedTo(display.id);
+        const hasSleep = display.sleep?.enabled;
+        return <li key={display.id}>
         <div className="record">
           <div>
             <h3>{display.name}</h3>
-            <p>{display.views.map((id) => viewOptions.find(([key]) => key === id)[1]).join(' · ')}</p>
+            <p>{display.views.map((id) => display.customViews?.find(view => view.id === id)?.name || viewOptions.find(([key]) => key === id)?.[1]).join(' · ')}</p>
+            {hasSleep && <p>Sleep mode · {wallTime(display.sleep.start, display.clockFormat)} to {wallTime(display.sleep.end, display.clockFormat)} · {display.timeZone || 'Household time zone'}</p>}
+            {assigned.length > 0 && <p>Devices · {assigned.map(({ name }) => name).join(', ')}</p>}
             <input readOnly aria-label={display.name + ' link'} value={window.location.origin + displayPath(display.id)}
               onFocus={(event) => event.target.select()} />
           </div>
           <div className="record-actions">
-            <a href={displayPath(display.id)} target="_blank" rel="noopener noreferrer">Open display</a>
+            <a href={displayPath(display.id) + (display.id === defaultScreen.id ? '?' : '&') + 'preview=1'} target="_blank" rel="noopener noreferrer">Preview display</a>
             <button type="button" disabled={busy} onClick={() => setEditing(display)}>Edit display</button>
-            {display.id !== defaultScreen.id && <button type="button" disabled={busy} onClick={() => {
+            {display.id !== defaultScreen.id && <button type="button" disabled={busy || assigned.length > 0}
+              title={assigned.length > 0 ? 'Reassign these devices in Account before removing the profile.' : undefined} onClick={() => {
               if (window.confirm('Remove “' + display.name + '”? Its display link will stop working.')) onRemove(display);
             }}>Remove</button>}
           </div>
         </div>
-      </li>)}
+        </li>;
+      })}
     </ul>
   </>;
 }

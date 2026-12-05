@@ -1,0 +1,39 @@
+export const hostApiVersion = 1;
+const sizes = ['compact', 'wide', 'full'];
+const motions = ['none', 'fade', 'slide'];
+const capabilities = ['weather', 'tasks', 'people', 'photos'];
+
+function record(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function list(values, accepts, minimum = 1) {
+  return Array.isArray(values) && values.length >= minimum && values.length <= 32
+    && new Set(values).size === values.length && values.every(accepts);
+}
+
+export function validateManifest(manifest) {
+  if (!record(manifest)) throw new Error('Expected a widget manifest object.');
+  const { packageId, version, hostApi, title, settings } = manifest;
+  if (typeof packageId !== 'string' || !/^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}$/.test(packageId)) throw new Error('Use publisher/widget for packageId.');
+  if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error('Use a numeric major.minor.patch version.');
+  if (!Number.isSafeInteger(hostApi?.min) || !Number.isSafeInteger(hostApi.max) || hostApi.min < 1
+    || hostApi.min > hostApiVersion || hostApi.max < hostApiVersion) throw new Error('Widget requires an incompatible host API.');
+  if (typeof title !== 'string' || !title.trim() || title.length > 80) throw new Error('Provide a widget title of up to 80 characters.');
+  if (!list(manifest.sizes, size => sizes.includes(size))) throw new Error('Invalid widget sizes.');
+  if (!list(manifest.intervals, n => Number.isInteger(n) && n >= 1 && n <= 86400)) throw new Error('Invalid update intervals.');
+  if (!list(manifest.motions, motion => motions.includes(motion))) throw new Error('Invalid transitions.');
+  if (!list(manifest.capabilities, capability => capabilities.includes(capability), 0)) throw new Error('Invalid data capabilities.');
+  if (!record(settings) || Object.keys(settings).length > 16) throw new Error('Expected a settings schema.');
+  for (const [key, field] of Object.entries(settings)) {
+    if (!/^[a-z][a-zA-Z0-9]{0,39}$/.test(key) || Object.hasOwn(Object.prototype, key) || field?.type !== 'boolean'
+      || typeof field.default !== 'boolean' || typeof field.label !== 'string' || !field.label.trim() || field.label.length > 80) {
+      throw new Error('Invalid boolean setting: ' + key);
+    }
+  }
+}
+
+export function validWidgetSettings(values, schema) {
+  return values === undefined || (record(values) && Object.entries(values).every(([key, value]) =>
+    Object.hasOwn(schema, key) && typeof value === 'boolean'));
+}

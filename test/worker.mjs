@@ -5,6 +5,64 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { registerHooks } from 'node:module';
+import { defaultScreen, defaultSleep, sleepingAt, validScreen } from '../src/display-settings.js';
+
+import { themes } from '../src/themes.js';
+import { validateManifest } from '../src/widget-manifest.js';
+import { newWidget, upgradeDisplayInstances, widgetCatalog } from '../src/widget-catalog.js';
+import { displayState } from '../server/household-state.js';
+
+function luminance(hex) {
+  const [r, g, b] = hex.slice(1).match(/../g).map(channel => {
+    const value = parseInt(channel, 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+assert.equal(validScreen({ ...defaultScreen, theme: undefined }), true);
+assert.equal(validScreen({ ...defaultScreen, theme: 'unknown' }), false);
+for (const theme of themes) {
+  assert.ok(validScreen({ ...defaultScreen, theme: theme.id }));
+  for (const foreground of ['ink', 'muted', 'accent']) {
+    for (const background of ['canvas', 'surface', 'raised']) {
+      const a = luminance(theme[foreground]);
+      const b = luminance(theme[background]);
+      assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5,
+        theme.name + ' contrast for ' + foreground + ' on ' + background);
+    }
+  }
+}
+
+const gallery = { id: 'view-gallery', name: 'Gallery', layout: 'grid', widgets: [newWidget('photos')] };
+const customScreen = { ...defaultScreen, views: [gallery.id], customViews: [gallery] };
+assert.equal(validScreen(customScreen), true);
+assert.equal(validScreen({ ...customScreen, views: ['view-missing'] }), false);
+assert.equal(validScreen({ ...customScreen, customViews: [gallery, gallery] }), false);
+for (const patch of [{ type: 'unknown' }, { size: 'giant' }, { seconds: 1 }, { motion: 'flash' }]) {
+  const widgets = [{ ...newWidget('photos'), ...patch }];
+  assert.equal(validScreen({ ...customScreen, customViews: [{ ...gallery, widgets }] }), false);
+}
+const oldClock = { type: 'clock', size: 'wide', seconds: 60, motion: 'fade', settings: { showDate: false } };
+const oldProfile = { ...customScreen, customViews: [{ ...gallery, widgets: [oldClock, oldClock] }] };
+assert.ok(validScreen(oldProfile));
+const upgraded = upgradeDisplayInstances(oldProfile);
+const [first, second] = upgraded.customViews[0].widgets;
+assert.notEqual(first.id, second.id);
+assert.deepEqual(upgradeDisplayInstances(upgraded), upgraded);
+assert.deepEqual({ ...first, id: undefined }, { ...oldClock, id: undefined });
+assert.equal(oldClock.id, undefined);
+assert.equal(validScreen({ ...upgraded, customViews: [{ ...gallery, widgets: [first, first] }] }), false);
+for (const settings of [{ showDate: 1 }, { extra: true }, null]) {
+  assert.equal(validScreen({ ...upgraded, customViews: [{ ...gallery, widgets: [{ ...first, settings }] }] }), false);
+}
+for (const patch of [{ hostApi: { min: 2, max: 3 } }, { capabilities: ['private'] }, { sizes: [] },
+  { settings: { field: { type: 'boolean', default: 1, label: 'Field' } } }]) {
+  assert.throws(() => validateManifest({ ...widgetCatalog.clock, ...patch }));
+}
+const galleryState = { displays: [customScreen], photos: [{ id: 'family' }], events: [], tasks: [], people: [] };
+assert.deepEqual(displayState(galleryState).photos, galleryState.photos);
+assert.deepEqual(displayState({ ...galleryState, displays: [{ ...customScreen, views: ['today'] }] }).photos, []);
 
 const hook = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -32,7 +90,23 @@ const storage = {
     catch (error) { db.exec('ROLLBACK'); throw error; }
   },
 };
-const household = new Household({ storage }, {});
+const household = new Household({ storage }, {
+  TODOIST_CLIENT_ID: 'test-client', TODOIST_CLIENT_SECRET: 'test-secret', WIDGET_TOKEN_KEY: Buffer.alloc(32, 7).toString('base64'),
+});
+let refreshCount = 0;
+household.todoist.request = async (url, options) => {
+  if (url.endsWith('/oauth/access_token')) {
+    const refresh = options.body.get('refresh_token');
+    if (refresh) refreshCount++;
+    const account = refresh?.slice(8) || options.body.get('code');
+    assert.ok(['Personal', 'Work'].includes(account));
+    return Response.json({ access_token: 'private-' + account, refresh_token: 'refresh-' + account,
+      expires_in: refresh ? 3600 : 1, scope: 'data:read' });
+  }
+  assert.equal(url, 'https://api.todoist.com/api/v1/tasks?limit=6');
+  const account = options.headers.Authorization.slice('Bearer private-'.length);
+  return Response.json({ results: [{ id: '1', content: account + ' task', description: 'private note' }] });
+};
 const env = { DISPLAY_CODE: 'TEST-DISPLAY', PLANNER_CODE: 'TEST-PLANNER', HOUSEHOLD: { getByName: () => household } };
 
 function api(origin, action, method = 'GET', body, cookie, requestOrigin = origin) {
@@ -93,13 +167,70 @@ if (process.argv[2] === 'serve') {
   const kitchen = await pair('Kitchen TV');
   const ipad = await pair('iPad');
   assert.notEqual(kitchen.deviceCookie, ipad.deviceCookie);
+  const getPlanner = async () => (await api(origin, 'planner', 'GET', undefined, plannerCookie)).json();
+  const updateDevices = (change, cookie = plannerCookie) => api(origin, 'devices', 'POST', change, cookie);
+  const sync = async ({ deviceCookie }, report) => {
+    const reply = await api(origin, 'display-sync', 'POST', report, deviceCookie);
+    assert.equal(reply.status, 200);
+    return reply.json();
+  };
+  const profile = { ...defaultScreen, id: 'night', name: 'Night', clockFormat: '24', timeZone: 'Asia/Kolkata',
+    sleep: { ...defaultSleep, enabled: true }, location: { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 } };
+  assert.equal(sleepingAt(profile.sleep, new Date('2026-12-05T16:59:00Z'), profile.timeZone), false);
+  assert.equal(sleepingAt(profile.sleep, new Date('2026-12-05T17:00:00Z'), profile.timeZone), true);
+  assert.equal(sleepingAt(profile.sleep, new Date('2026-12-06T00:59:00Z'), profile.timeZone), true);
+  assert.equal(sleepingAt(profile.sleep, new Date('2026-12-06T01:00:00Z'), profile.timeZone), false);
+  assert.equal(sleepingAt(profile.sleep, new Date('2026-03-08T06:59:00Z'), 'America/New_York'), true);
+  assert.equal(sleepingAt(profile.sleep, new Date('2026-03-08T07:00:00Z'), 'America/New_York'), true);
+  const initial = await getPlanner();
+  assert.equal((await api(origin, 'planner', 'PUT', { ...initial, displays: [...initial.displays, profile] }, plannerCookie)).status, 200);
+  const kitchenBoard = await sync(kitchen, { screen: 'night', build: 'build-1', mode: 'sleep' });
+  assert.deepEqual(kitchenBoard.screen, profile);
+  const ipadBoard = await sync(ipad, { screen: 'missing', build: 'build-2', mode: 'awake', view: 'today' });
+  assert.equal(ipadBoard.screen.id, 'default');
+  assert.equal((await sync(kitchen, { profile: 'night', since: kitchenBoard.revision })).unchanged, true);
+  assert.equal((await updateDevices({ type: 'assign', ids: [ipad.deviceId], profileId: 'night' }, ipad.deviceCookie)).status, 401);
+  assert.equal((await updateDevices({ type: 'assign', ids: [ipad.deviceId], profileId: 'missing' })).status, 409);
+  const assignment = await updateDevices({ type: 'assign', ids: [ipad.deviceId], profileId: 'night' });
+  assert.deepEqual((await assignment.json()).results, [{ id: ipad.deviceId, status: 'saved' }]);
+  const reassigned = await sync(ipad, { screen: 'default', profile: 'default', since: ipadBoard.revision });
+  assert.equal(reassigned.revision, ipadBoard.revision);
+  assert.equal(reassigned.screen.id, 'night');
+  const saved = await getPlanner();
+  assert.equal((await api(origin, 'planner', 'PUT', { ...saved, displays: initial.displays }, plannerCookie)).status, 409);
+  await updateDevices({ type: 'edit', ids: [kitchen.deviceId], name: 'Kitchen TV', room: 'Kitchen' });
+  const fleet = await (await api(origin, 'devices', 'GET', undefined, plannerCookie)).json();
+  assert.equal(fleet.devices.find(({ id }) => id === kitchen.deviceId).room, 'Kitchen');
+  assert.equal(fleet.devices.find(({ id }) => id === kitchen.deviceId).build, 'build-1');
+
+  const ids = [kitchen.deviceId, ipad.deviceId];
+  const message = await updateDevices({ type: 'action', ids, kind: 'notice', value: 'Dinner is ready', minutes: 15 });
+  assert.deepEqual((await message.json()).results.map(({ status }) => status), ['pending', 'pending']);
+  const [kitchenNotice] = (await sync(kitchen, { profile: 'night', since: saved.revision })).actions;
+  const [ipadNotice] = (await sync(ipad, { profile: 'night', since: saved.revision })).actions;
+  assert.notEqual(kitchenNotice.id, ipadNotice.id);
+  assert.equal(ipadNotice.value, 'Dinner is ready');
+  await sync(kitchen, { receipts: [{ id: ipadNotice.id, status: 'applied' }, { id: kitchenNotice.id, status: 'applied' }] });
+  const progress = await (await api(origin, 'devices', 'GET', undefined, plannerCookie)).json();
+  assert.equal(progress.devices.find(({ id }) => id === kitchen.deviceId).actions[0].status, 'applied');
+  assert.equal(progress.devices.find(({ id }) => id === ipad.deviceId).actions[0].status, 'pending');
+  db.prepare('UPDATE display_device_actions SET expires = ? WHERE device_id = ?').run(Date.now() - 1, ipad.deviceId);
+  assert.deepEqual((await sync(ipad, { receipts: [{ id: ipadNotice.id, status: 'applied' }] })).actions, []);
+  const expired = await (await api(origin, 'devices', 'GET', undefined, plannerCookie)).json();
+  assert.equal(expired.devices.find(({ id }) => id === ipad.deviceId).actions[0].status, 'expired');
+  await updateDevices({ type: 'action', ids: [ipad.deviceId], kind: 'view', value: 'photos', minutes: 30 });
+  const photos = await sync(ipad, { profile: 'night', since: saved.revision });
+  assert.equal(photos.photoOverride, true);
+  assert.equal(photos.screen.id, 'night');
+  assert.equal(photos.actions[0].value, 'photos');
+
   assert.equal((await api(origin, 'devices?id=' + kitchen.deviceId, 'DELETE', undefined, ipad.deviceCookie)).status, 401);
   assert.equal((await api(origin, 'devices?id=' + kitchen.deviceId, 'DELETE', undefined, plannerCookie)).status, 200);
   assert.equal((await api(origin, 'devices?id=' + kitchen.deviceId, 'DELETE', undefined, plannerCookie)).status, 200);
   assert.equal((await api(origin, 'display?since=0', 'GET', undefined, kitchen.deviceCookie)).status, 401);
   assert.equal((await api(origin, 'pair-approve', 'POST', kitchen.request, plannerCookie)).status, 410);
   assert.deepEqual(await (await api(origin, 'pair-poll', 'POST', kitchen.request)).json(), { paired: false });
-  assert.deepEqual(await (await api(origin, 'display?since=0', 'GET', undefined, ipad.deviceCookie)).json(), { unchanged: true });
+  assert.deepEqual(await (await api(origin, 'display?since=' + saved.revision, 'GET', undefined, ipad.deviceCookie)).json(), { unchanged: true });
   let list = await (await api(origin, 'devices', 'GET', undefined, plannerCookie)).json();
   assert.deepEqual(list.devices.map(({ name, connected }) => [name, connected]), [['iPad', 1]]);
   const pending = await (await api(origin, 'pair-start', 'POST')).json();
@@ -107,5 +238,87 @@ if (process.argv[2] === 'serve') {
   await api(origin, 'devices?id=' + pending.id.split('.')[0], 'DELETE', undefined, plannerCookie);
   assert.deepEqual(await (await api(origin, 'pair-poll', 'POST', pending)).json(), { paired: false });
   assert.equal((await api(origin, 'planner', 'GET', undefined, plannerCookie)).status, 200);
-  console.log('Passed Worker HTTP checks with SQLite for named pairing, pending devices, access, independent sessions, removal, and one-device revocation.');
+  const accounts = (method, body, cookie = plannerCookie) => api(origin, 'todoist-accounts', method, body, cookie);
+  assert.equal((await accounts('GET', undefined, ipad.deviceCookie)).status, 401);
+  async function consent(name) {
+    const proof = 'f'.repeat(48);
+    const start = await (await accounts('POST', { action: 'start', name, proof })).json();
+    const url = new URL(start.url);
+    assert.equal(url.searchParams.get('scope'), 'data:read');
+    const finish = { action: 'finish', state: url.searchParams.get('state'), code: name, proof };
+    assert.equal((await accounts('POST', { ...finish, proof: 'e'.repeat(48) })).status, 400);
+    const result = await accounts('POST', finish);
+    assert.equal(result.status, 200);
+    assert.equal((await accounts('POST', finish)).status, 400);
+    return result.json();
+  }
+  const personal = await consent('Personal');
+  const work = await consent('Work');
+  const widgets = [personal, work].map(account => ({ ...newWidget('todo'), connectionId: account.id }));
+  const latest = await getPlanner();
+  const selected = latest.displays.find(display => display.id === 'night');
+  selected.customViews = [{ ...gallery, widgets }];
+  selected.views = [gallery.id];
+  assert.equal((await api(origin, 'planner', 'PUT', latest, plannerCookie)).status, 200);
+  const taskRoute = (index, cookie, screen = 'night') => api(origin, 'widget-tasks?screen=' + screen + '&widget=' + widgets[index].id, 'GET', undefined, cookie);
+  assert.equal((await taskRoute(0, undefined)).status, 401);
+  assert.equal((await taskRoute(0, kitchen.deviceCookie)).status, 403);
+  assert.equal((await taskRoute(0, ipad.deviceCookie, 'default')).status, 403);
+  const [a, b, c] = await Promise.all([taskRoute(0, ipad.deviceCookie), taskRoute(0, ipad.deviceCookie), taskRoute(1, ipad.deviceCookie)]);
+  for (const [reply, name] of [[a, 'Personal'], [b, 'Personal'], [c, 'Work']]) {
+    assert.deepEqual(await reply.json(), { name, tasks: [{ id: '1', title: name + ' task', due: null }] });
+  }
+  assert.equal(refreshCount, 2);
+  assert.deepEqual((await (await accounts('GET')).json()).accounts, [personal, work]);
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM todoist_accounts').all()).includes('private-'));
+  await accounts('DELETE', { id: personal.id });
+  assert.equal((await taskRoute(0, ipad.deviceCookie)).status, 410);
+  assert.equal((await taskRoute(1, ipad.deviceCookie)).status, 200);
+  const snapshot = async cookie => (await api(origin, 'planner', 'GET', undefined, cookie)).json();
+  const put = (cookie, state) => api(origin, 'planner', 'PUT', state, cookie);
+  const shared = await snapshot(plannerCookie);
+  shared.people.push({ id: 'alice', name: 'Alice' }, { id: 'ben', name: 'Ben' });
+  shared.tasks.push({ id: 'legacy', title: 'Existing task' });
+  assert.equal((await put(plannerCookie, shared)).status, 200);
+  async function enroll(person) {
+    const reply = await api(origin, 'member', 'POST', { action: 'enroll', person }, plannerCookie);
+    assert.equal(reply.status, 200);
+    const { code } = await reply.json();
+    const signIn = await api(origin, 'member', 'POST', { code });
+    assert.equal(signIn.status, 200);
+    return signIn.headers.get('set-cookie').split(';')[0];
+  }
+  const alice = await enroll('alice');
+  const ben = await enroll('ben');
+  assert.equal((await api(origin, 'member', 'POST', { action: 'enroll', person: 'alice' }, plannerCookie)).status, 409);
+  const aliceState = await snapshot(alice);
+  assert.equal(aliceState.tasks.find(task => task.id === 'legacy').listId, 'family');
+  aliceState.lists.push({ id: 'errands', title: 'Errands', visibility: 'personal', owner: 'alice' });
+  aliceState.tasks.push({ id: 'parcel', title: 'Pick up parcel', listId: 'errands', due: '2030-01-01', showOnDisplay: true });
+  assert.equal((await put(alice, aliceState)).status, 200);
+  for (const cookie of [ben, plannerCookie]) {
+    const visible = await snapshot(cookie);
+    assert.ok(!JSON.stringify(visible).includes('parcel'));
+    assert.ok(!visible.lists.some(row => row.id === 'errands'));
+    assert.equal((await put(cookie, visible)).status, 200);
+    const invalid = await snapshot(cookie);
+    invalid.tasks.push({ id: 'unrelated', listId: 'errands' });
+    assert.equal((await put(cookie, invalid)).status, 409);
+  }
+  assert.ok(!(await (await api(origin, 'display', 'GET', undefined, plannerCookie)).text()).includes('parcel'));
+  const toShare = await snapshot(alice);
+  toShare.lists.find(row => row.id === 'errands').visibility = 'family';
+  assert.equal((await put(alice, toShare)).status, 200);
+  const benState = await snapshot(ben);
+  benState.tasks.find(row => row.id === 'parcel').completedAt = new Date().toISOString();
+  assert.equal((await put(ben, benState)).status, 200);
+  assert.equal((await put(ben, benState)).status, 409);
+  const reopen = await snapshot(alice);
+  assert.ok(reopen.tasks.find(row => row.id === 'parcel').completedAt);
+  delete reopen.tasks.find(row => row.id === 'parcel').completedAt;
+  assert.equal((await put(alice, reopen)).status, 200);
+  assert.ok(!(await snapshot(ben)).tasks.find(row => row.id === 'parcel').completedAt);
+  console.log('Passed member sign-in, private list isolation, family sharing, stale writes and reopening across accounts.');
+  console.log('Passed two-account OAuth binding, one-time consent, encrypted credentials, refresh, profile isolation and disconnect.');
+  console.log('Passed Worker HTTP checks with SQLite for pairing, profile assignment, time-zone schedules, bulk actions, receipts, expiry, and revocation.');
 }

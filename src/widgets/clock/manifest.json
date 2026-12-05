@@ -1,0 +1,28 @@
+{
+  "packageId": "home-display/clock",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Clock",
+  "sizes": [
+    "compact",
+    "wide"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none",
+    "fade"
+  ],
+  "capabilities": [],
+  "settings": {
+    "showDate": {
+      "type": "boolean",
+      "label": "Show date",
+      "default": true
+    }
+  }
+}

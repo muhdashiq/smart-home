@@ -1,4 +1,7 @@
+import { migrateLists } from './task-lists.js';
 import { defaultScreen, validScreen } from '../src/display-settings.js';
+
+import { widgetCatalog } from '../src/widget-catalog.js';
 
 export const collections = ['people', 'events', 'tasks', 'shopping', 'trips', 'photos', 'displays'];
 export const maxBody = 2_500_000;
@@ -9,6 +12,7 @@ function validCollection(rows) {
 }
 
 export function normalizeState(state) {
+  state = migrateLists(state);
   const displays = Array.isArray(state.displays) ? state.displays : [];
   return displays.some((screen) => screen.id === defaultScreen.id)
     ? state
@@ -26,16 +30,17 @@ export function validState(state) {
       && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo.image));
 }
 
-export function displayState(state, screenId = 'default') {
+export function displayState(state, screenId = 'default', includePhotos = false) {
   const screen = state.displays.find(({ id }) => screenId === id);
   if (!screen) return { revision: state.revision, screen: null };
+  const family = new Set((state.lists || []).filter(list => list.visibility === 'family').map(list => list.id));
   return {
     revision: state.revision,
     screen,
     people: state.people.map(({ id, name }) => ({ id, name })),
     events: state.events.filter((event) => event.showOnDisplay !== false),
-    tasks: state.tasks.filter((task) => task.showOnDisplay && task.due && !task.completedAt)
+    tasks: state.tasks.filter((task) => (!task.listId || family.has(task.listId)) && task.showOnDisplay && task.due && !task.completedAt)
       .map(({ id, title, due, personId }) => ({ id, title, due, personId })),
-    photos: screen.views.includes('photos') ? state.photos : [],
+    photos: includePhotos || screen.views.includes('photos') || screen.customViews?.some(view => screen.views.includes(view.id) && view.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('photos'))) ? state.photos : [],
   };
 }

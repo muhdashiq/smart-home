@@ -1,3 +1,6 @@
+import { ListMembers, memberKey, validMemberCode } from './list-members.js';
+import { mergeLists, plannerView } from './task-lists.js';
+import { TodoistConnections, widgetConnection } from './todoist.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -26,6 +29,24 @@ export function householdApi() {
   const dir = resolve(process.env.HOME_DISPLAY_DATA_DIR || '.home-display');
   const dataFile = resolve(dir, 'household-data.json');
   const accessFile = resolve(dir, 'planner-code.txt');
+  let memberStore;
+  async function members() {
+    const { DatabaseSync } = await import('node:sqlite');
+    if (!memberStore) {
+      const db = new DatabaseSync(resolve(dir, 'members.sqlite'));
+      memberStore = new ListMembers((query, ...args) => db.prepare(query).all(...args));
+    }
+    return memberStore;
+  }
+  let connections;
+  async function accounts() {
+    const { DatabaseSync } = await import('node:sqlite');
+    if (!connections) {
+      const db = new DatabaseSync(resolve(dir, 'todoist.sqlite'));
+      connections = new TodoistConnections((query, ...args) => db.prepare(query).all(...args), process.env);
+    }
+    return connections;
+  }
   let initialized;
   let writes = Promise.resolve();
 
@@ -57,12 +78,15 @@ export function householdApi() {
     return normalizeState(JSON.parse(await readFile(dataFile, 'utf8')));
   }
 
-  function saveState(candidate) {
+  function saveState(candidate, member) {
     const save = writes.then(async () => {
       const current = await readState();
       if (candidate.revision !== current.revision) return false;
-      const stored = { revision: current.revision + 1 };
+      const changes = mergeLists(current, candidate, member);
+      if (!changes) return false;
+      const stored = { revision: current.revision + 1, lists: changes.lists };
       for (const name of collections) stored[name] = candidate[name];
+      stored.tasks = changes.tasks;
       const temporaryFile = dataFile + '.' + process.pid + '.tmp';
       await writeFile(temporaryFile, JSON.stringify(stored, null, 2), { mode: 0o600 });
       await rename(temporaryFile, dataFile);
@@ -112,7 +136,7 @@ export function householdApi() {
       const session = digest('home-display-session:' + code).toString('hex');
       const cookie = (request.headers.cookie || '').split(';').map((part) => part.trim())
         .find((part) => part.startsWith('home_display_planner='));
-      const authorized = cookie && timingSafeEqual(digest(cookie.slice('home_display_planner='.length)), digest(session));
+      const authorized = cookie && timingSafeEqual(digest(cookie.slice('home_display_planner='.length).split('~')[0]), digest(session));
 
       if (pathname === '/api/household/unlock' && method === 'POST') {
         const body = await readJson(request);
@@ -125,10 +149,47 @@ export function householdApi() {
         return;
       }
 
+      if (pathname === '/api/household/member' && method === 'POST') {
+        const body = await readJson(request);
+        const enrolling = body?.action === 'enroll';
+        if (enrolling && !authorized) return send(401, { error: 'Unlock Planner first.' });
+        const login = enrolling ? randomBytes(16).toString('hex') : body?.code;
+        if (!validMemberCode(login)) return send(401, { error: 'Check your member code.' });
+        const store = await members();
+        const token = await memberKey(login);
+        const key = await memberKey(token);
+        if (enrolling) {
+          if (!(await readState()).people.some(row => row.id === body.person) || !store.enroll(body.person, key))
+            return send(409, { error: 'Choose an unregistered family member, or sign in with your existing member code.' });
+        } else if (!store.find(key)) return send(401, { error: 'Check your member code.' });
+        response.setHeader('Set-Cookie', 'home_display_planner=' + session + '~' + token + '; Path=/api/household; HttpOnly; SameSite=Strict; Max-Age=2592000');
+        return send(200, enrolling ? { code: login } : { unlocked: true });
+      }
+
       if (pathname === '/api/household/lock' && method === 'POST') {
         response.setHeader('Set-Cookie', 'home_display_planner=; Path=/api/household; HttpOnly; SameSite=Strict; Max-Age=0');
         send(200, { unlocked: false });
         return;
+      }
+
+      if (pathname === '/api/household/todoist-accounts' || pathname === '/api/household/widget-tasks') {
+        if (!authorized) return send(401, { error: 'Unlock Planner to access connected accounts on this local server.' });
+        const store = await accounts();
+        if (pathname.endsWith('/widget-tasks') && method === 'GET') {
+          const lookup = async () => widgetConnection(await readState(), url.searchParams.get('screen'), url.searchParams.get('widget'));
+          const connection = await lookup();
+          if (!connection) return send(403, { error: 'This widget has no connected account.' });
+          const result = await store.tasks(connection);
+          if (await lookup() !== connection) return send(403, { error: 'The widget account changed.' });
+          return send(result.status, result.body);
+        }
+        if (pathname.endsWith('/todoist-accounts') && ['GET', 'POST', 'DELETE'].includes(method)) {
+          if (method !== 'GET' && !request.headers.origin) return send(403, { error: 'Open Planner directly to manage accounts.' });
+          const result = await store.manage(method, method === 'GET' ? {} : await readJson(request),
+            request.headers.origin, session);
+          return send(result.status, result.body);
+        }
+        return send(405, { error: 'Unsupported account action.' });
       }
 
       if (pathname === '/api/household/devices' && method === 'GET') {
@@ -145,9 +206,11 @@ export function householdApi() {
           send(401, { error: 'Unlock Planner to continue.' });
           return;
         }
+        const token = cookie.split('~')[1];
+        const member = token ? (await members()).find(await memberKey(token)) : '';
         if (method === 'GET') {
           const state = await readState();
-          send(200, url.searchParams.get('since') === String(state.revision) ? { unchanged: true } : state);
+          send(200, url.searchParams.get('member') === member && url.searchParams.get('since') === String(state.revision) ? { unchanged: true } : plannerView(state, member));
           return;
         }
         if (method === 'PUT') {
@@ -156,12 +219,12 @@ export function householdApi() {
             send(400, { error: 'Check your household data and try again.' });
             return;
           }
-          const saved = await saveState(body);
+          const saved = await saveState(body, member);
           if (!saved) {
             send(409, { error: 'Someone saved a change on another device. Reload household data and try again.' });
             return;
           }
-          send(200, saved);
+          send(200, plannerView(saved, member));
           return;
         }
       }

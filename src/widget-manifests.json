@@ -1,0 +1,110 @@
+{
+  "current": {
+    "packageId": "home-display/current",
+    "version": "1.0.0",
+    "hostApi": {
+      "min": 1,
+      "max": 1
+    },
+    "title": "Current weather",
+    "sizes": [
+      "compact",
+      "wide"
+    ],
+    "intervals": [
+      900,
+      1800,
+      3600
+    ],
+    "motions": [
+      "none",
+      "fade"
+    ],
+    "capabilities": [
+      "weather"
+    ],
+    "settings": {}
+  },
+  "forecast": {
+    "packageId": "home-display/forecast",
+    "version": "1.0.0",
+    "hostApi": {
+      "min": 1,
+      "max": 1
+    },
+    "title": "Weather forecast",
+    "sizes": [
+      "wide",
+      "full"
+    ],
+    "intervals": [
+      900,
+      1800,
+      3600
+    ],
+    "motions": [
+      "none",
+      "slide",
+      "fade"
+    ],
+    "capabilities": [
+      "weather"
+    ],
+    "settings": {}
+  },
+  "todo": {
+    "packageId": "home-display/todo",
+    "version": "1.0.0",
+    "hostApi": {
+      "min": 1,
+      "max": 1
+    },
+    "title": "To-do",
+    "sizes": [
+      "wide",
+      "compact"
+    ],
+    "intervals": [
+      10,
+      60,
+      300
+    ],
+    "motions": [
+      "none",
+      "fade"
+    ],
+    "capabilities": [
+      "tasks",
+      "people"
+    ],
+    "settings": {}
+  },
+  "photos": {
+    "packageId": "home-display/photos",
+    "version": "1.0.0",
+    "hostApi": {
+      "min": 1,
+      "max": 1
+    },
+    "title": "Photos",
+    "sizes": [
+      "wide",
+      "full",
+      "compact"
+    ],
+    "intervals": [
+      10,
+      30,
+      60
+    ],
+    "motions": [
+      "fade",
+      "slide",
+      "none"
+    ],
+    "capabilities": [
+      "photos"
+    ],
+    "settings": {}
+  }
+}

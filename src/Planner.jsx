@@ -1,3 +1,9 @@
+import TaskLists, { MemberAccess } from './TaskLists';
+import { dateLabel, wallTime } from './date-time';
+import useTheme from './useTheme';
+import { defaultTheme } from './themes';
+import TodoistAccounts from './TodoistAccounts';
+import ThemePicker from './ThemePicker';
 import React, { useEffect, useRef, useState } from 'react';
 import DeviceManager from './DeviceManager';
 import DisplayManager from './DisplayManager';
@@ -26,14 +32,6 @@ function localDateTime(iso) {
   if (!iso) return '';
   const date = new Date(iso);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
-
-function dateLabel(date) {
-  if (!date) return '';
-  if (date.length === 10) {
-    return new Date(date + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  }
-  return new Date(date).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 function dataFrom(form) {
@@ -88,7 +86,7 @@ function Editor({ section, state, item, busy, onSave, onCancel }) {
         <Options rows={state.trips} empty="Household" />
       </Field>}
     </div>
-    {['events', 'tasks'].includes(section) && <label className="check-label">
+    {(section === 'events' || (section === 'tasks' && state.lists.find(list => list.id === row.listId)?.visibility === 'family')) && <label className="check-label">
       <input type="checkbox" name="showOnDisplay" defaultChecked={row.showOnDisplay ?? section === 'events'} />
       Show on shared screens
     </label>}
@@ -113,7 +111,7 @@ function Itinerary({ trip, busy, onSave, items }) {
   return <div className="itinerary">
     <h3>Itinerary</h3>
     <ul>{[...(trip.itinerary || [])].sort((first, second) => first.date.localeCompare(second.date)).map((entry) =>
-      <li key={entry.id}><strong>{entry.title}</strong> <span>{dateLabel(entry.date)} {entry.time} {entry.location}</span>
+      <li key={entry.id}><strong>{entry.title}</strong> <span>{dateLabel(entry.date)} {entry.time && 'at ' + wallTime(entry.time)} {entry.location}</span>
         <button type="button" disabled={busy} aria-label={'Remove ' + entry.title} onClick={() =>
           onSave({ ...trip, itinerary: trip.itinerary.filter((row) => row.id !== entry.id) })}>Remove</button>
       </li>)}</ul>
@@ -196,17 +194,24 @@ function Photos({ photos, busy, onAdd, onRemove, onError }) {
 }
 
 export default function Planner() {
+  const [theme, setTheme] = useState(() => readStorage('home-display-planner-theme') || defaultTheme);
+  useTheme(theme);
   const [state, setState] = useState(null);
   const [access, setAccess] = useState('loading');
-  const [section, setSection] = useState(() => pairingId(new URL(window.location.href)) ? 'account' : 'events');
+  const [section, setSection] = useState(() => (pairingId(new URL(window.location.href)) || new URLSearchParams(location.search).has('state') || location.hash === '#accounts') ? 'account' : 'events');
   const [editing, setEditing] = useState(null);
   const [editingDisplay, setEditingDisplay] = useState(null);
   const revision = useRef(-1);
   const [expandedTrip, setExpandedTrip] = useState('');
   const [myTasks, setMyTasks] = useState(false);
-  const [actor, setActor] = useState(() => readStorage('home-display-actor') || '');
+  const [listId, setListId] = useState('family');
+  const [showDone, setShowDone] = useState(false);
+  const activeList = state?.lists.find(list => list.id === listId) || state?.lists[0];
+  const [chosenActor, setActor] = useState(() => readStorage('home-display-actor') || '');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+
+  const actor = state?.member || chosenActor;
 
   async function load() {
     try {
@@ -221,7 +226,14 @@ export default function Planner() {
     }
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    function sessionChanged(event) {
+      if (event.key === 'planner-session-change') window.location.reload();
+    }
+    window.addEventListener('storage', sessionChanged);
+    return () => window.removeEventListener('storage', sessionChanged);
+  }, []);
   useEffect(() => {
     function openPairing() {
       if (pairingId(new URL(window.location.href))) selectSection('account');
@@ -238,7 +250,7 @@ export default function Planner() {
     function refresh() {
       if (pending) return;
       pending = true;
-      householdRequest('planner?since=' + revision.current).then((result) => {
+      householdRequest('planner?since=' + revision.current + '&member=' + encodeURIComponent(state?.member || '')).then((result) => {
         if (active && !result.unchanged) {
           revision.current = result.revision;
           setState(result);
@@ -257,13 +269,14 @@ export default function Planner() {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
     };
-  }, [access, busy, editing, editingDisplay, expandedTrip]);
+  }, [access, busy, editing, editingDisplay, expandedTrip, state?.member]);
 
   async function unlock(event) {
     event.preventDefault();
     setBusy(true);
     try {
       await householdRequest('unlock', 'POST', dataFrom(event.currentTarget));
+      saveStorage('planner-session-change', makeId());
       await load();
     } catch (error) {
       setMessage(error.message);
@@ -276,10 +289,13 @@ export default function Planner() {
     setBusy(true);
     try {
       await householdRequest('lock', 'POST');
+      saveStorage('planner-session-change', makeId());
       setAccess('locked');
       setEditing(null);
       setEditingDisplay(null);
       setState(null);
+      setListId('family');
+      setShowDone(false);
       setMessage('');
     } catch (error) {
       setMessage(error.message);
@@ -297,6 +313,7 @@ export default function Planner() {
       setState(result);
       return true;
     } catch (error) {
+      if (error.status === 409) { setEditing(null); await load(); }
       setMessage(error.message);
       if (error.status === 401) setAccess('locked');
       return false;
@@ -315,6 +332,15 @@ export default function Planner() {
   function remove(row) {
     if (!window.confirm('Remove “' + (row.title || row.caption || 'this photo') + '”?')) return;
     save(section, state[section].filter((entry) => entry.id !== row.id));
+  }
+
+  function reopen(row) {
+    const history = [...(row.history || [])];
+    const last = history.pop();
+    const restored = { ...row, history };
+    delete restored.completedAt;
+    if (row.repeat && last?.due) restored.due = last.due;
+    saveRow('tasks', restored);
   }
 
   function complete(row) {
@@ -338,16 +364,22 @@ export default function Planner() {
 
   const personName = (id) => state.people.find((person) => person.id === id)?.name;
   const rows = state?.[section]
-    ?.filter((row) => section !== 'tasks' || !myTasks || !actor || row.personId === actor)
+    ?.filter((row) => section !== 'tasks' || (row.listId === activeList?.id && (!myTasks || !actor || row.personId === actor)))
     .sort((first, second) =>
     Number(Boolean(first.completedAt)) - Number(Boolean(second.completedAt))
     || (first.startAt || first.due || first.startDate || '').localeCompare(second.startAt || second.due || second.startDate || ''));
+
+  const completedTasks = section === 'tasks' ? (rows || []).filter(row => {
+    if (row.completedAt) return true;
+    const last = row.history?.[row.history.length - 1];
+    return row.repeat && last?.due && completeTask({ ...row, due: last.due, history: [] }, actor).due === row.due;
+  }) : [];
 
   return <main className="planner">
     <header className="planner-header">
       <div><a className="planner-muted" href="/">Home Display</a><h1>Household planner</h1></div>
       {access === 'unlocked' && <div className="planner-user">
-        <label>Using Planner as <select value={actor} onChange={(event) => {
+        <label>Using Planner as <select disabled={Boolean(state.member)} value={actor} onChange={(event) => {
           setActor(event.target.value);
           saveStorage('home-display-actor', event.target.value);
         }}><Options rows={state.people} empty="Choose a person" property="name" /></select></label>
@@ -355,15 +387,19 @@ export default function Planner() {
       </div>}
     </header>
 
+    <ThemePicker label="Planner appearance" value={theme} onChange={value => {
+      setTheme(value);
+      saveStorage('home-display-planner-theme', value);
+    }} />
     {message && <p className="planner-message" role="status">{message}</p>}
     {access === 'loading' && <p>Loading household…</p>}
     {access === 'error' && <button type="button" onClick={load}>Try again</button>}
-    {access === 'locked' && <form className="edit-form unlock" onSubmit={unlock}>
+    {access === 'locked' && <><MemberAccess onLogin={() => { selectSection('tasks'); return load(); }} /><form className="edit-form unlock" onSubmit={unlock}>
       <h2>Unlock Planner</h2>
       <p className="planner-muted">Enter the household’s Planner code.</p>
       <label>Planner code<input name="code" type="password" required autoComplete="off" /></label>
       <button className="primary" disabled={busy} type="submit">Unlock</button>
-    </form>}
+    </form></>}
 
     {access === 'unlocked' && <>
       {state.people.length === 0 && section !== 'people' && section !== 'account' && <p className="planner-notice">Add household members to assign items and record who checks them off. <button onClick={() => selectSection('people')}>Add family members</button></p>}
@@ -377,16 +413,20 @@ export default function Planner() {
           {section !== 'account' && <div className="form-actions">
             <button type="button" onClick={load} disabled={busy}>Reload household data</button>
             {section === 'displays' && <button className="primary" type="button" onClick={() => setEditingDisplay({})} disabled={busy}>Add display</button>}
-            {section !== 'photos' && section !== 'displays' && <button className="primary" type="button" onClick={() => setEditing({})} disabled={busy}>Add {({
+            {section !== 'photos' && section !== 'displays' && <button className="primary" type="button" onClick={() => setEditing(section === 'tasks' ? { listId: activeList.id } : {})} disabled={busy}>Add {({
               events: 'event', tasks: 'task', shopping: 'item', trips: 'trip', people: 'person',
             })[section]}</button>}
           </div>}
         </div>
 
+        {section === 'tasks' && <>
+          <MemberAccess people={state.people} actor={actor} signedIn={Boolean(state.member)} onLogin={load} />
+          <TaskLists state={state} selected={activeList.id} busy={busy} save={save} onSelect={id => { setListId(id); setEditing(null); setShowDone(false); }} />
+        </>}
         {section === 'tasks' && actor && <label className="check-label">
           <input type="checkbox" checked={myTasks} onChange={(event) => setMyTasks(event.target.checked)} /> My tasks
         </label>}
-        {section === 'account' ? <DeviceManager onAccessChange={setAccess} />
+        {section === 'account' ? <><DeviceManager displays={state.displays} onAccessChange={setAccess} /><TodoistAccounts /></>
           : section === 'displays' ? <DisplayManager displays={state.displays} editing={editingDisplay}
           setEditing={setEditingDisplay} busy={busy} onSave={(screen) => saveRow('displays', screen)}
           onRemove={(screen) => save('displays', state.displays.filter(({ id }) => id !== screen.id))} />
@@ -398,7 +438,8 @@ export default function Planner() {
               if (await saveRow(section, { ...row, createdBy })) setEditing(null);
             }} />}
           {!rows.length && !editing && <p className="planner-muted">Nothing here yet.</p>}
-          <ul className="record-list">{rows.map((row) => {
+          {section === 'tasks' && busy && <p role="status">Saving…</p>}
+          <ul className="record-list">{rows.filter(row => section !== 'tasks' || !row.completedAt).map((row) => {
             const latest = row.history?.[row.history.length - 1];
             const meta = [
               dateLabel(row.startAt || row.due || row.startDate),
@@ -416,8 +457,10 @@ export default function Planner() {
                 </div>
                 <div className="record-actions">
                   {section === 'trips' && <button onClick={() => setExpandedTrip(expandedTrip === row.id ? '' : row.id)} aria-expanded={expandedTrip === row.id}>Itinerary</button>}
-                  {['tasks', 'shopping'].includes(section) && !row.completedAt &&
-                    <button className="primary" onClick={() => complete(row)} disabled={busy}>{section === 'shopping' ? 'Mark bought' : 'Complete'}</button>}
+                  {section === 'tasks' && <label className="check-label"><input type="checkbox" aria-label={'Complete ' + row.title}
+                    checked={false} disabled={busy} onChange={() => complete(row)} />Done</label>}
+                  {section === 'shopping' && !row.completedAt &&
+                    <button className="primary" onClick={() => complete(row)} disabled={busy}>Mark bought</button>}
                   <button onClick={() => setEditing(row)} disabled={busy}>Edit</button>
                   {section !== 'people' && <button onClick={() => remove(row)} disabled={busy}>Remove</button>}
                 </div>
@@ -427,6 +470,20 @@ export default function Planner() {
                 items={[...state.tasks, ...state.shopping].filter((item) => item.tripId === row.id)} />}
             </li>;
           })}</ul>
+          {section === 'tasks' && <>
+            <button aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>Completed ({completedTasks.length})</button>
+            {showDone && <ul className="record-list">{completedTasks.map(row => {
+              const due = row.completedAt ? '' : dateLabel(row.history[row.history.length - 1].due);
+              return <li key={row.id}><div className="record"><label className="check-label">
+                <input type="checkbox" checked disabled={busy} onChange={() => reopen(row)}
+                  aria-label={'Complete ' + row.title + (due ? ' ' + due : '')} />
+                {row.title}{due && ' · ' + due}
+              </label>{row.completedAt && <div className="record-actions">
+                <button onClick={() => setEditing(row)} disabled={busy}>Edit</button>
+                <button onClick={() => remove(row)} disabled={busy}>Remove</button>
+              </div>}</div></li>;
+            })}</ul>}
+          </>}
         </>}
       </section>
     </>}
