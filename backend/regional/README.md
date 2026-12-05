@@ -53,3 +53,7 @@ PGOPTIONS='-c test.region=EU' psql -X -v ON_ERROR_STOP=1 \
 ```
 
 The fixture exercises region mismatch and rollback, mapping to an Auth user, membership in two households with differing roles, all four board permission levels, anonymous and cross-tenant isolation, membership removal, duplicate board creation and stale updates. A production Supabase project already supplies the Auth schema and roles. Apply only the migration and region initialization there.
+
+### Email session integration
+
+The email-session CI job starts disposable Supabase Auth, its API gateway, PostgREST and PostgreSQL using the Supabase CLI. It applies the migration and uses synthetic email addresses with local confirmation disabled. The check signs up two accounts, signs in via password, calls the household RPC with an issued JWT, refreshes that session, checks anonymous/outsider isolation and verifies that a wrong-region write fails. Production email delivery, consent with external OAuth providers and physical region placement require managed-project verification. Configuration lives in `supabase/config.toml`; the Node probe is restricted to loopback.

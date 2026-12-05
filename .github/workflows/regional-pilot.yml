@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'backend/regional/**'
+      - 'native/Companion/**'
       - '.github/workflows/regional-pilot.yml'
   workflow_dispatch:
 
@@ -45,3 +46,31 @@ jobs:
           -f backend/regional/tests/auth-fixture.sql
           -f backend/regional/001_households.sql
           -f backend/regional/tests/access.sql
+
+  email-session:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend/regional
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.75.0
+      - name: Start disposable Auth, API gateway, PostgREST and database
+        run: supabase start -x realtime,storage-api,imgproxy,edge-runtime,studio,postgres-meta,logflare,vector,supavisor
+      - name: Install regional schema
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f 001_households.sql
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 \
+            -c "insert into home_display.project_region (region) values ('EU')" \
+            -c "notify pgrst, 'reload schema'"
+      - name: Verify a real email session through PostgREST
+        run: |
+          export SUPABASE_ANON_KEY="$(supabase status -o json | jq -er '.ANON_KEY')"
+          node tests/auth-api.mjs
+      - if: always()
+        run: supabase stop --no-backup
