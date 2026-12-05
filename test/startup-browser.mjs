@@ -21,6 +21,11 @@ export async function testStartup({ command, events, evaluate, waitFor, origin }
 
   async function checkSurface(path) {
     await waitFor(() => evaluate("Boolean(document.querySelector('.launch-screen'))"), 'launch surface at ' + path);
+    // Script interception can pause before Chrome finishes loading the render-blocking CSS.
+    await waitFor(() => evaluate(`(() => {
+      const styles = [...document.querySelectorAll('link[rel=stylesheet]')];
+      return styles.length > 0 && styles.every(link => link.sheet);
+    })()`), 'launch styles at ' + path);
     const screen = await evaluate(`(() => {
       const surface = document.querySelector('.launch-screen');
       const status = surface.matches('[role=status]') ? surface : surface.querySelector('[role=status]');
