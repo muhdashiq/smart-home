@@ -45,7 +45,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1
           -f backend/regional/tests/auth-fixture.sql
           -f backend/regional/001_households.sql
+          -f backend/regional/002_layouts.sql
           -f backend/regional/tests/access.sql
+          -f backend/regional/tests/layouts.sql
 
   email-session:
     runs-on: ubuntu-24.04
@@ -62,9 +64,9 @@ jobs:
           version: 2.75.0
       - name: Start disposable Auth, API gateway, PostgREST and database
         run: supabase start -x realtime,storage-api,imgproxy,edge-runtime,studio,postgres-meta,logflare,vector,supavisor
-      - name: Install regional schema
+      - name: Initialize regional placement and verify built-in layouts
         run: |
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f 001_households.sql
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f tests/layouts.sql
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 \
             -c "insert into home_display.project_region (region) values ('EU')" \
             -c "notify pgrst, 'reload schema'"
