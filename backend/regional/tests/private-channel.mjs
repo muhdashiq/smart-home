@@ -39,7 +39,9 @@ function subscription(client, home) {
   let status;
   const stop = watchOperatorUpdates(client, home, (payload) => {
     if (payload === undefined) { resolveJoin(); return; }
-    assert.deepEqual(Object.keys(payload), ['revision']);
+    // Database broadcasts include Realtime's generated message UUID.
+    assert.deepEqual(Object.keys(payload).sort(), ['id', 'revision']);
+    assert.match(payload.id, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
     assert.ok(Number.isSafeInteger(payload.revision) && payload.revision > 0);
     if (payload.revision > lastRevision) {
       lastRevision = payload.revision;
