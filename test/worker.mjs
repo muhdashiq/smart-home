@@ -381,6 +381,14 @@ if (process.argv[2] === 'serve') {
   const issuedAt = challenge.expires - challenge.expiresIn;
   assert.ok(issuedAt >= startedAt && issuedAt <= Math.floor(Date.now() / 1000));
   assert.match(challenge.shortCode, /^[A-Z2-9]{6}$/);
+  const expiring = await (await api(origin, 'pair-start', 'POST')).json();
+  const clockNow = Date.now;
+  try {
+    Date.now = () => expiring.expires * 1000;
+    assert.equal((await api(origin, 'pair-lookup', 'POST', { shortCode: expiring.shortCode }, plannerCookie)).status, 410);
+    assert.equal((await api(origin, 'pair-approve', 'POST', { id: expiring.id }, plannerCookie)).status, 410);
+    assert.equal((await api(origin, 'pair-poll', 'POST', expiring)).status, 410);
+  } finally { Date.now = clockNow; }
   assert.equal((await api(origin, 'pair-lookup', 'POST', { shortCode: challenge.shortCode }, alice)).status, 403);
   const matchCode = await (await api(origin, 'pair-lookup', 'POST', { shortCode: challenge.shortCode }, plannerCookie)).json();
   assert.equal(matchCode.id, challenge.id);

@@ -1,0 +1,42 @@
+name: Check Apple TV prototype
+
+on:
+  pull_request:
+    paths:
+      - 'native/AppleTV/**'
+      - 'test/apple-tv-*'
+      - 'server/platform.js'
+      - 'server/household-state.js'
+      - '.github/workflows/apple-tv.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator-build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check display contract
+        run: bash native/AppleTV/check.sh
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Render snapshots from the household service in Swift
+        run: node test/apple-tv-rehearsal.mjs --native-clock
+      - name: Build for Apple TV Simulator
+        run: >-
+          xcodebuild -project native/AppleTV/HomeDisplayTV.xcodeproj
+          -scheme HomeDisplayTV -configuration Debug
+          -destination 'generic/platform=tvOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build

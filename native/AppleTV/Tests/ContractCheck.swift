@@ -1,0 +1,197 @@
+import Combine
+import Foundation
+
+private func assertThat(_ condition: @autoclosure () -> Bool, _ message: String) {
+    guard condition() else { fatalError(message) }
+}
+
+// Ordered server responses exercise the same driver that the tvOS view uses.
+private final class Rehearsal: DisplayService {
+    let origin = URL(string: "https://display.example")!
+    private(set) var starts = 0
+    private(set) var proofs: [String] = []
+    private(set) var cleared = 0
+    private(set) var feedsClosed = 0
+    private(set) var defaultReads = 0
+    private var reads = 0
+
+    func start() async throws -> PairChallenge {
+        starts += 1
+        return PairChallenge(id: "device-\(starts)", shortCode: "12345\(starts)", proof: "local-\(starts)", expiresIn: 600)
+    }
+
+    func poll(_ challenge: PairChallenge) async throws -> PollResult {
+        proofs.append(challenge.proof)
+        switch proofs.count {
+        case 1: throw URLError(.timedOut)
+        case 2: throw HTTPStatus(code: 410)
+        case 3: return PollResult(paired: false, connected: true)
+        case 4: return PollResult(paired: true, connected: nil)
+        default:
+            try await Task.sleep(nanoseconds: 60_000_000_000)
+            throw CancellationError()
+        }
+    }
+
+    func snapshot(_ cursor: SyncCursor) async throws -> SyncResult {
+        reads += 1
+        switch reads {
+        case 1: throw HTTPStatus(code: 401)
+        case 2:
+            assertThat(cursor.since == nil, "Newly paired TV needs a full snapshot")
+            return try Self.result(3, format: "12-hour", seconds: false)
+        case 3:
+            assertThat(cursor.since == 3 && cursor.profile == "ambient" && cursor.appearanceRevision == 2, "Incorrect cursor")
+            return try Self.result(9, format: "24-hour", seconds: true)
+        case 4:
+            assertThat(cursor.since == 9, "Full snapshot after revision gap should become current")
+            return try JSONDecoder().decode(SyncResult.self, from: Data(#"{"unchanged":true}"#.utf8))
+        case 5:
+            assertThat(cursor.since == 9, "Unchanged snapshot must keep revision")
+            throw HTTPStatus(code: 401)
+        default: fatalError("Unexpected sync")
+        }
+    }
+
+    static func result(_ revision: Int, format: String, seconds: Bool) throws -> SyncResult {
+        let json = """
+        {"revision":\(revision),"appearanceRevision":2,"photoOverride":false,"transport":"websocket",
+         "screen":{"id":"ambient","views":["v1"],"clockFormat":"24","customViews":[{"id":"v1","widgets":[
+         {"type":"clock","size":"F","settings":{"format":"\(format)","showSeconds":\(seconds)}}]}]}}
+        """
+        return try JSONDecoder().decode(SyncResult.self, from: Data(json.utf8))
+    }
+
+    func forgetCredential() throws { cleared += 1 }
+    func householdTimeZone() async throws -> TimeZone {
+        defaultReads += 1
+        return TimeZone(identifier: "Asia/Kolkata")!
+    }
+    func changes(transport: String?) -> ChangeFeed {
+        assertThat(transport == "websocket", "Wrong subscription")
+        let events = AsyncStream<Void> { output in
+            for _ in 0..<3 { output.yield(()) }
+            output.finish()
+        }
+        return ChangeFeed(events: events) { self.feedsClosed += 1 }
+    }
+}
+
+// A response can already be in flight when tvOS backgrounds, and arrive after a new activation.
+private actor InterruptedPairing: DisplayService {
+    let origin = URL(string: "https://display.example")!
+    private(set) var starts = 0
+    private(set) var polled: [String] = []
+    private var paired = false
+    private var suspended: CheckedContinuation<Void, Never>?
+    var hasSuspendedPoll: Bool { suspended != nil }
+
+    func start() async throws -> PairChallenge {
+        starts += 1
+        return PairChallenge(id: "scan-\(starts)", shortCode: "00000\(starts)", proof: "secret-\(starts)", expiresIn: 600)
+    }
+    func poll(_ challenge: PairChallenge) async throws -> PollResult {
+        polled.append(challenge.proof)
+        if polled.count == 1 {
+            await withCheckedContinuation { suspended = $0 }
+            throw HTTPStatus(code: 410)
+        }
+        paired = true
+        return PollResult(paired: true, connected: nil)
+    }
+    func finishLateResponse() { suspended?.resume(); suspended = nil }
+    func snapshot(_ cursor: SyncCursor) async throws -> SyncResult {
+        guard paired else { throw HTTPStatus(code: 401) }
+        return try Rehearsal.result(1, format: "12-hour", seconds: true)
+    }
+    func householdTimeZone() async throws -> TimeZone { .current }
+    nonisolated func forgetCredential() throws {}
+    nonisolated func changes(transport: String?) -> ChangeFeed {
+        let (events, continuation) = AsyncStream<Void>.makeStream()
+        return ChangeFeed(events: events) { continuation.finish() }
+    }
+}
+
+@MainActor
+private func checkInterruption(backgroundSeconds: Double) async throws {
+    let service = InterruptedPairing()
+    var instant = Date()
+    let model = DisplayModel(service: service, now: { instant }, wait: { _ in try Task.checkCancellation() })
+    let first = Task { await model.run() }
+    let deadline = Date().addingTimeInterval(5)
+    while !(await service.hasSuspendedPoll) && Date() < deadline { try await Task.sleep(nanoseconds: 1_000_000) }
+    guard await service.hasSuspendedPoll else { fatalError("Never reached first poll") }
+    first.cancel()
+    instant.addTimeInterval(backgroundSeconds)
+    let resumed = Task { await model.run() }
+    await Task.yield()
+    await service.finishLateResponse()
+    await first.value
+    while Date() < deadline {
+        if case .clock = model.state { break }
+        try await Task.sleep(nanoseconds: 1_000_000)
+    }
+    resumed.cancel()
+    await resumed.value
+    guard case .clock = model.state else { fatalError("Phone approval was lost during scene reactivation") }
+    let count = await service.starts
+    let proofs = await service.polled
+    let expected = backgroundSeconds < 600 ? 1 : 2
+    assertThat(count == expected && proofs == ["secret-1", "secret-\(expected)"],
+               "Keep an unexpired scan across interruption, replace an expired scan")
+}
+
+@main
+private struct ContractCheck {
+    @MainActor static func main() async throws {
+        let api = Rehearsal()
+        let model = DisplayModel(service: api, wait: { _ in try Task.checkCancellation(); await Task.yield() })
+        var claims: [String] = []
+        var clocks: [ClockConfiguration] = []
+        var removed = false
+        let observation = model.$state.sink { state in
+            switch state {
+            case let .pairing(challenge, _, connected, wasRemoved):
+                assertThat(challenge.link(on: api.origin).absoluteString == "https://display.example/planner/#pair=" + challenge.id,
+                           "QR should carry only the claim ID")
+                if connected { claims.append(challenge.id) }
+                removed = wasRemoved
+            case let .clock(options): clocks.append(options)
+            default: break
+            }
+        }
+        let run = Task { await model.run() }
+        let deadline = Date().addingTimeInterval(3)
+        while !removed && Date() < deadline { try await Task.sleep(nanoseconds: 1_000_000) }
+        run.cancel()
+        await run.value
+        observation.cancel()
+        assertThat(removed && api.starts == 3 && api.cleared == 2, "Expiry/revocation should create fresh codes")
+        assertThat(Array(api.proofs.prefix(4)) == ["local-1", "local-1", "local-2", "local-2"], "Retry must retain proof")
+        assertThat(claims == ["device-2"], "Phone-connected state was missing")
+        assertThat(clocks.count == 2 && !clocks[0].hour24 && !clocks[0].showSeconds && clocks[1].hour24 && clocks[1].showSeconds,
+                   "A phone edit should change visible format and seconds")
+        assertThat(clocks[1].timeZone.identifier == "Asia/Kolkata" && api.defaultReads == 1, "Use household timezone")
+        assertThat(api.feedsClosed == 1, "Revoked TV must close its display subscription")
+        let date = Date(timeIntervalSince1970: 17 * 3600)
+        let utc = TimeZone(identifier: "UTC")!
+        let runtime = model.clockRuntime
+        let time = runtime.render(date: date, timeZone: utc, hour24: true, showSeconds: false)
+        assertThat(time != runtime.render(date: date, timeZone: utc, hour24: false, showSeconds: false), "12/24 edit")
+        assertThat(time != runtime.render(date: date, timeZone: utc, hour24: true, showSeconds: true), "Seconds edit")
+        assertThat(time != runtime.render(date: date, timeZone: clocks[1].timeZone, hour24: true, showSeconds: false), "Time zone edit")
+
+        for bad in ["http://display.example", "https://name@display.example", "https://display.example/other"] {
+            assertThat((try? DisplayClient(origin: URL(string: bad)!)) == nil, "Reject unsafe service origin")
+        }
+        let canonical = try DisplayClient(origin: URL(string: "HTTPS://DISPLAY.EXAMPLE:443/")!)
+        assertThat(canonical.origin.absoluteString == "https://display.example", "Canonical HTTPS Origin must match the service")
+        let valid = try DisplayClient(origin: URL(string: "https://DISPLAY.EXAMPLE:8443/")!)
+        assertThat(valid.origin.absoluteString == "https://display.example:8443", "Origin header must preserve port")
+        assertThat(PairChallenge.manualURL(on: valid.origin).absoluteString == "https://display.example:8443/planner/",
+                   "Manual entry must point to the same host and port as the QR")
+        try await checkInterruption(backgroundSeconds: 10)
+        try await checkInterruption(backgroundSeconds: 601)
+        print("Passed app-interruption, expiry, origin, native Clock contract, pairing recovery, revision jump, live edit and revocation.")
+    }
+}
