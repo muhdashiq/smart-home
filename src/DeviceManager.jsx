@@ -1,8 +1,10 @@
 import { dateLabel } from './date-time';
-import React, { useEffect, useState } from 'react';
-import { actionDurations, viewOptions } from './display-settings';
+import React, { useState } from 'react';
+import { DeviceStatus, Icon, MiniBoard, useDeviceFleet } from './Companion';
+import { actionDurations, displayPath, viewOptions } from './display-settings';
 import { householdRequest } from './household';
 import ScanTv from './ScanTv';
+import { widgetCatalog } from './widget-catalog';
 import { pairingLabel } from './tv-pairing';
 
 const viewNames = Object.fromEntries([...viewOptions, ['rotation', 'Resume rotation']]);
@@ -16,11 +18,14 @@ function actionLabel(action) {
 }
 
 function SelectedActions({ devices, displays, busy, onChange }) {
-  const [profileId, setProfileId] = useState('default');
+  const [profileId, setProfileId] = useState(devices[0]?.profileId || 'default');
   const [minutes, setMinutes] = useState(30);
   const [view, setView] = useState('today');
   const [notice, setNotice] = useState('');
   const ids = devices.map(({ id }) => id);
+
+  const assigned = displays.find(profile => profile.id === (devices[0]?.profileId || 'default'));
+  const boards = devices.every(device => (device.profileId || 'default') === assigned?.id) ? assigned?.customViews || [] : [];
 
   function command(kind, value) {
     return onChange({ ids, type: 'action', kind, value, minutes });
@@ -47,6 +52,12 @@ function SelectedActions({ devices, displays, busy, onChange }) {
     <div className="form-grid">
       <label>Temporary view<select value={view} onChange={(event) => setView(event.target.value)}>
         {Object.entries(viewNames).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+        {boards.map(board => <optgroup key={board.id} label={board.name}>
+          <option value={board.id}>{board.name}</option>
+          {board.widgets.filter(widget => widget.id).map((widget, index) => <option key={widget.id} value={widget.id}>
+            {widgetCatalog[widget.type].title} {index + 1} · Fullscreen
+          </option>)}
+        </optgroup>)}
       </select></label>
       <button type="button" onClick={() => command('view', view)}>Set view</button>
     </div>
@@ -77,50 +88,16 @@ function EditDevice({ device, onCancel, onChange, busy }) {
   </form>;
 }
 
-export default function DeviceManager({ onAccessChange, displays }) {
-  const [account, setAccount] = useState(null);
+export default function DeviceManager({ onAccessChange, displays, startOpen = false, initialId = '', onEditProfile, onPaired }) {
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [loadError, setLoadError] = useState('');
   const [message, setMessage] = useState('');
   const [room, setRoom] = useState('');
   const [selection, setSelection] = useState([]);
   const [editing, setEditing] = useState(null);
 
-  useEffect(() => {
-    if (busy) return undefined;
-    let active = true;
-    let pending = false;
-
-    async function load() {
-      if (pending) return;
-      pending = true;
-      try {
-        const result = await householdRequest('devices');
-        if (!active) return;
-        setAccount(result);
-        setLoadError('');
-      } catch (error) {
-        if (!active) return;
-        if (error.status === 401) onAccessChange('locked');
-        else setLoadError(error.message);
-      } finally {
-        pending = false;
-      }
-    }
-
-    load();
-    const timer = window.setInterval(load, 8000);
-    window.addEventListener('focus', load);
-    window.addEventListener('online', load);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', load);
-      window.removeEventListener('online', load);
-    };
-  }, [onAccessChange, refresh, busy]);
-
+  const [detail, setDetail] = useState(initialId);
+  const { account, setAccount, loadError } = useDeviceFleet({onAccessChange, refresh, busy});
   async function changeDevices(change) {
     setBusy(true);
     setMessage('');
@@ -148,6 +125,7 @@ export default function DeviceManager({ onAccessChange, displays }) {
     setMessage('');
     try {
       await householdRequest('devices?id=' + encodeURIComponent(device.id), 'DELETE');
+      setDetail('');
       setAccount((current) => ({ ...current, devices: current.devices.filter(({ id }) => id !== device.id) }));
       setSelection((current) => current.filter((id) => id !== device.id));
       setMessage(device.name + ' was removed.');
@@ -165,8 +143,27 @@ export default function DeviceManager({ onAccessChange, displays }) {
   const selectedDevices = visibleDevices.filter((device) => selection.includes(device.id));
   const allSelected = visibleDevices.length > 0 && selectedDevices.length === visibleDevices.length;
 
+  const device = devices.find(item => item.id === detail);
+  const profile = device && displays.find(p => p.id === (device.profileId || 'default'));
+  if (device && !startOpen) return <section className="comp-device-detail">
+    <button className="comp-link" onClick={() => setDetail('')}><Icon name="Back" size={16}/>All devices</button>
+    <div className="comp-section-title"><h2>{device.name}</h2><DeviceStatus device={device}/></div>
+    {device.room && <p className="planner-muted">{device.room}</p>}
+    {profile && <>
+      <div className="comp-live-preview"><iframe tabIndex={-1} inert title={profile.name + ' board preview'}
+        src={displayPath(profile.id) + (profile.id === 'default' ? '?' : '&') + 'preview=1&device=' + encodeURIComponent(device.id)} /></div>
+      <div className="comp-section-title"><div><h3>{profile.name}</h3><p className="planner-muted">Assigned board layout</p></div>
+      {onEditProfile && <button onClick={() => onEditProfile(profile)}>Edit board</button>}</div>
+    </>}
+    <SelectedActions key={device.id} devices={[device]} displays={displays} busy={busy} onChange={changeDevices} />
+    {device.actions?.length > 0 && <ul className="device-action-status">{device.actions.map(a => <li key={a.kind}>{actionLabel(a)} · {a.status}</li>)}</ul>}
+    <details><summary>Device settings</summary><EditDevice device={device} busy={busy} onChange={changeDevices} onCancel={() => setDetail('')} />
+      <button disabled={busy} onClick={() => remove(device)}>Remove display</button></details>
+    {message && <p className="planner-message" role="status">{message}</p>}
+  </section>;
+
   return <section aria-labelledby="devices-title">
-    <h3 id="devices-title">Display devices</h3>
+    <h3 id="devices-title">{startOpen ? 'Pair a display' : 'Paired devices'}</h3>
     {loadError && <div className="planner-message">
       <p role="status">{loadError}</p>
       <button type="button" onClick={() => setRefresh((value) => value + 1)}>Try again</button>
@@ -175,11 +172,11 @@ export default function DeviceManager({ onAccessChange, displays }) {
     {account && <>
       {account.available ? <>
         <p className="planner-muted device-help">Open Home Display on the TV or iPad you want to add, then scan the QR code it shows.</p>
-        <ScanTv onApproved={() => setRefresh((value) => value + 1)} onAccessChange={onAccessChange} />
+        <ScanTv startOpen={startOpen} displays={displays} onApproved={() => { setRefresh((value) => value + 1); onPaired?.(); }} onAccessChange={onAccessChange} />
       </> : <p className="planner-muted device-help">Device pairing is unavailable on this server.</p>}
       {message && <p className="planner-message" role="status">{message}</p>}
       {devices.length === 0 && account.available && <p className="planner-muted">No devices yet.</p>}
-      {devices.length > 0 && <>
+      {!startOpen && devices.length > 0 && <>
         <div className="form-grid device-filters">
           {(rooms.length > 0 || room) && <label>Room<select value={room} onChange={(event) => { setRoom(event.target.value); setSelection([]); }}>
             <option value="">All rooms</option>
@@ -199,6 +196,7 @@ export default function DeviceManager({ onAccessChange, displays }) {
             : recent ? 'Online' : 'Last seen ' + dateLabel(device.lastSeen);
           return <li key={device.id}>
             <div className="record device-record">
+              <button className="comp-display-card" aria-label={'Open ' + device.name} onClick={() => setDetail(device.id)}><MiniBoard profile={profile}/><strong>{device.name}</strong><DeviceStatus device={device}/></button>
               <div>
                 <h4><label><input type="checkbox" checked={selection.includes(device.id)} disabled={busy}
                   aria-label={'Select ' + device.name}

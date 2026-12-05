@@ -4,7 +4,7 @@ import { readStorage, saveStorage } from './household';
 
 import { dateLabel, format, formatTime } from './date-time';
 
-function useForecast(location, demo, interval) {
+export function useForecast(location, demo, interval) {
   const { latitude, longitude } = location;
   const key = 'home-display-weather:' + latitude + ',' + longitude;
   const [forecast, setForecast] = useState(() => demo ? null : readStorage(key));

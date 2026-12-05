@@ -4,9 +4,11 @@ import { createRoot } from 'react-dom/client';
 import { requestJson } from './weather';
 import TodayBoard from './TodayBoard';
 import { widgetCatalog } from './widget-catalog';
-import WidgetView from './WidgetView';
+import WidgetView, { WidgetTile } from './WidgetView';
 import useTheme from './useTheme';
+import './platform-fonts.css';
 import './styles.css';
+import FamilyHub from './FamilyHub';
 import './planner.css';
 import { readStorage, saveStorage } from './household';
 import { DueBoard, PhotoFrame, useDisplayBoard, useScreenSlide } from './DisplayExtras';
@@ -103,20 +105,51 @@ function App() {
   const preview = /(?:^|[?&])preview=1(?:&|$)/.test(window.location.search);
   const [config, setConfig] = useState(() => readStorage('home-display-config') || DEFAULT_CONFIG);
   const report = useRef({});
-  const { board, actions, syncedAt, stale, locked } = useDisplayBoard(screenId, report, preview);
+  const previewDevice = preview ? new URLSearchParams(window.location.search).get('device') || '' : '';
+  const { board, actions, canCheck, deviceId, syncedAt, stale, locked } = useDisplayBoard(screenId, report, preview, previewDevice);
   const active = useActiveActions(actions);
   const settings = board?.screen || defaultScreen;
-  useTheme(settings.theme);
+
   const sleep = settings.sleep || defaultSleep;
   const now = useClock();
   const timeZone = settings.timeZone || config.timeZone;
   const location = settings.location || config.location;
+  useTheme(settings.theme, location, timeZone);
   const demo = /(?:^|[?&])demo=1(?:&|$)/.test(window.location.search);
   const sleeping = active.mode?.value === 'sleep' || (active.mode?.value !== 'wake' && sleepingAt(sleep, now, timeZone));
-  const fixedView = active.view?.value !== 'rotation' ? active.view?.value : null;
+  const requested = active.view?.value;
+  const fullscreenWidget = requested?.startsWith('w-') && settings.customViews?.flatMap(view => view.widgets).find(widget => widget.id === requested);
+  const fixedView = requested && requested !== 'rotation' && (!requested.startsWith('w-') || fullscreenWidget) ? requested : null;
   const slide = useScreenSlide(settings, board?.photos?.length || 0, sleeping || Boolean(fixedView));
   const view = fixedView || slide.name;
-  useDeviceReport(report, Boolean(board?.screen && !locked), sleeping, view, active);
+  const [awake, setAwake] = useState(false);
+  const touchStart = useRef(null);
+  const touchEnabled = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+  const touch = touchEnabled && !preview ? settings.touch || 'full' : 'off';
+  useEffect(() => {
+    if (!awake) return;
+    const timer = window.setTimeout(() => setAwake(false), 30000);
+    return () => window.clearTimeout(timer);
+  }, [awake]);
+  useEffect(() => {
+    if (sleeping || fixedView || locked || !board || settings.views.length < 2) return;
+    function key(event) {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      event.preventDefault();
+      slide.move(event.key === 'ArrowRight' ? 1 : -1);
+    }
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [sleeping, fixedView, locked, board, settings.views, slide.move]);
+  function endSwipe(event) {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || fixedView || sleeping || touch === 'off' || settings.views.length < 2) return;
+    const end = event.changedTouches[0];
+    const distance = end.clientX - start.x;
+    if (Math.abs(distance) > 55 && Math.abs(distance) > Math.abs(end.clientY - start.y) * 1.5) slide.move(distance > 0 ? -1 : 1);
+  }
+  useDeviceReport(report, Boolean(board?.screen && !locked && !preview), sleeping, view, active);
   useScreenWakeLock(Boolean(!preview && board?.screen?.keepAwake && !locked));
 
   useEffect(() => {
@@ -130,33 +163,58 @@ function App() {
     return () => { active = false; };
   }, []);
 
-  if (locked) return <main className="planner display-message">
+  if (locked && preview) return <main className="display-message"><p>Preview unavailable. Reopen the display in Companion.</p></main>;
+  if (locked) return <main className="kiosk-pairing">
     <Suspense fallback={<p>Loading device pairing…</p>}><PairDisplay /></Suspense>
   </main>;
   if (board && !board.screen) return <main className="display-message"><p>This display link is no longer assigned.</p></main>;
   if (!board && !demo) return <main className="display-message">
     <p>{stale ? 'Waiting for a connection to Home Display.' : 'Loading household display…'}</p>
   </main>;
-  if (sleeping) return <main className="sleep-display" aria-label="Sleep mode">
-    <SleepClock time={formatTime(now, timeZone, true, settings.clockFormat)} settings={sleep} />
+  if (sleeping && !awake) return <main className="sleep-display" aria-label="Sleep mode"
+    onTouchEnd={touch !== 'off' ? () => setAwake(true) : undefined}>
+    <SleepClock time={formatTime(now, timeZone, true, settings.clockFormat)} settings={sleep}
+      date={new Intl.DateTimeFormat(undefined,{ weekday:'long',month:'long',day:'numeric',timeZone }).format(now)} protectPixels={settings.burnIn !== false} />
   </main>;
 
   const customView = settings.customViews?.find(item => item.id === view);
-  const showWeather = customView?.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('weather')) || view === 'today' && (settings.widgets.includes('current') || settings.widgets.includes('forecast'));
-  return <main className={'dashboard clean-display' + (settings.large ? ' large-display' : '')}>
-    <FullscreenButton />
+  const displayInput = {
+    touch: sleeping ? 'off' : touch,
+    canCheck: touch === 'full' && !sleeping && !preview && !demo && Boolean(canCheck && deviceId),
+    stale, deviceId,
+  };
+  const showWeather = (fullscreenWidget && widgetCatalog[fullscreenWidget.type]?.capabilities.includes('weather')) || view === 'family' || customView?.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('weather')) || view === 'today' && (settings.widgets.includes('current') || settings.widgets.includes('forecast'));
+  return <main className={'dashboard clean-display' + (settings.large ? ' large-display' : '') + (view === 'family' ? ' hub-display' : '')}
+    onTouchStart={event => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; }}
+    onTouchCancel={() => { touchStart.current = null; }} onTouchEnd={endSwipe}>
+    {!preview && <FullscreenButton />}
+    {fullscreenWidget && <div className="widget-takeover" aria-label={widgetCatalog[fullscreenWidget.type].title + ' fullscreen'}>
+      <WidgetTile widget={widgetCatalog[fullscreenWidget.type].sizes.includes('F') ? { ...fullscreenWidget, size: 'F' } : fullscreenWidget}
+        context={{ board, now, timeZone, location, demo, clockFormat: settings.clockFormat, ...displayInput }} />
+    </div>}
     {customView && <WidgetView key={settings.id + customView.id} view={customView} board={board} now={now} timeZone={timeZone}
-      location={location} demo={demo} clockFormat={settings.clockFormat} />}
+      location={location} demo={demo} clockFormat={settings.clockFormat} {...displayInput} />}
     {active.notice && <p className="display-notice" role="status">{active.notice.value}</p>}
+    {view === 'family' && <div className={settings.burnIn !== false ? 'protect-pixels' : undefined}>
+      <FamilyHub key={settings.id} board={board} now={now} timeZone={timeZone} location={location} demo={demo}
+        clockFormat={settings.clockFormat} touch={sleeping ? 'off' : touch} screenId={settings.id} canCheck={canCheck} deviceId={deviceId} stale={stale} />
+    </div>}
     {view === 'today' && <TodayBoard settings={settings} config={config} board={board}
       now={now} timeZone={timeZone} location={location} demo={demo} />}
     {view === 'tasks' && <DueBoard board={board} now={now} timeZone={timeZone} />}
     {view === 'photos' && <PhotoFrame photo={board?.photos?.[fixedView ? 0 : slide.photoIndex]} />}
+    {settings.views.length > 1 && settings.views.includes(view) && <div className="board-dots" aria-label={'Board ' + (settings.views.indexOf(view) + 1) + ' of ' + settings.views.length}>
+      {settings.views.map(id => <i key={id} className={id === view ? 'active' : ''} />)}
+    </div>}
     {(showWeather || stale) && <footer className="footer">
-      <span role="status">{stale ? (syncedAt ? 'Offline · Saved ' + dateLabel(syncedAt, { now, timeZone, clockFormat: settings.clockFormat }) : 'Offline') : ''}</span>
+      <span role="status" className={stale ? 'kiosk-offline' : undefined} title={stale && syncedAt ? dateLabel(syncedAt, {now,timeZone}) : undefined}>{stale ? 'Showing saved board · reconnecting' : ''}</span>
       {showWeather && <a href="https://open-meteo.com/">Weather by Open-Meteo</a>}
     </footer>}
   </main>;
+}
+
+if (import.meta.env.PROD && window.location.pathname === '/' && !window.location.search.includes('preview') && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/display-sw.js').catch(() => {});
 }
 
 const path = window.location.pathname.replace(/\/$/, '');

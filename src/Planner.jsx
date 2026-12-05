@@ -1,3 +1,5 @@
+import { CompanionFrame, CompanionHome, tabSections } from './Companion';
+import { subscribeChanges } from './live-changes';
 import TaskLists, { MemberAccess } from './TaskLists';
 import { dateLabel, wallTime } from './date-time';
 import useTheme from './useTheme';
@@ -16,6 +18,15 @@ const sections = [
   ['events', 'Calendar'], ['tasks', 'Tasks'], ['shopping', 'Shopping'],
   ['trips', 'Trips'], ['people', 'Family'], ['photos', 'Photos'], ['displays', 'Displays'], ['account', 'Account'],
 ];
+
+function routeSection(prepare) {
+  const url = new URL(window.location.href);
+  if (pairingId(url)) return prepare ? 'account' : 'scan';
+  if (url.searchParams.has('state') || url.hash === '#accounts') return 'account';
+  const route = url.hash.slice(1);
+  if (!prepare && Object.values(tabSections).flat().includes(route)) return route;
+  return prepare ? 'tasks' : 'home';
+}
 
 function Field({ name, label, type = 'text', value, required, children, autoFocus, maxLength = 120 }) {
   return <label>{label}
@@ -44,6 +55,9 @@ function dataFrom(form) {
 function Editor({ section, state, item, busy, autoFocus, onSave, onCancel }) {
   const row = { ...item };
   const [validation, setValidation] = useState('');
+  const [scope, setScope] = useState(row.visibility || (state.member && !row.id ? 'private' : 'shared'));
+  const [taskList, setTaskList] = useState(row.listId || state.lists[0]?.id);
+  const personalTask = section === 'tasks' && state.lists.find(list => list.id === taskList)?.visibility === 'personal';
   const title = section === 'people' ? 'Name' : ({
     events: 'Event name', tasks: 'Task name', shopping: 'Item', trips: 'Trip name',
   })[section];
@@ -62,6 +76,7 @@ function Editor({ section, state, item, busy, autoFocus, onSave, onCancel }) {
     }
     if (section === 'events') values.startAt = new Date(values.startAt).toISOString();
     if (section === 'events' || section === 'tasks') values.showOnDisplay = Boolean(values.showOnDisplay);
+    if (section === 'events' && values.visibility === 'private') values.showOnDisplay = false;
     if (section === 'tasks' && values.repeat && !values.due) {
       setValidation('Set a due date for a repeating task.');
       return;
@@ -79,6 +94,9 @@ function Editor({ section, state, item, busy, autoFocus, onSave, onCancel }) {
         <Options rows={state.people} empty="Unassigned" property="name" />
       </Field>}
       {section === 'events' && <Field name="location" label="Location" value={row.location} />}
+      {section === 'tasks' && !row.id && <label>List<select name="listId" value={taskList} onChange={event => setTaskList(event.target.value)}>
+        {state.lists.map(list => <option key={list.id} value={list.id}>{list.title} · {list.visibility === 'personal' ? 'Private' : 'Shared'}</option>)}
+      </select></label>}
       {section === 'tasks' && <Field name="repeat" label="Repeats" value={row.repeat}>
         {repeatOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </Field>}
@@ -87,8 +105,12 @@ function Editor({ section, state, item, busy, autoFocus, onSave, onCancel }) {
         <Options rows={state.trips} empty="Household" />
       </Field>}
     </div>
-    {(section === 'events' || (section === 'tasks' && state.lists.find(list => list.id === row.listId)?.visibility === 'family')) && <label className="check-label">
-      <input type="checkbox" name="showOnDisplay" defaultChecked={row.showOnDisplay ?? section === 'events'} />
+    {section === 'events' && state.member && (!row.id || row.ownerId === state.member) && <label>Event visibility
+      <select name="visibility" value={scope} onChange={event => setScope(event.target.value)}>
+        <option value="private">Private · Only me</option><option value="shared">Shared · Household</option>
+      </select></label>}
+    {((section === 'events' && scope !== 'private') || (section === 'tasks' && !personalTask)) && <label className="check-label">
+      <input type="checkbox" name="showOnDisplay" defaultChecked={row.showOnDisplay ?? (section === 'events' || !row.id)} />
       Show on shared screens
     </label>}
     {validation && <p className="planner-message" role="status">{validation}</p>}
@@ -215,7 +237,8 @@ export default function Planner({ prepare = false }) {
   useTheme(theme);
   const [state, setState] = useState(null);
   const [access, setAccess] = useState('loading');
-  const [section, setSection] = useState(() => (pairingId(new URL(window.location.href)) || new URLSearchParams(location.search).has('state') || location.hash === '#accounts') ? 'account' : prepare ? 'tasks' : 'events');
+  const [section, setSection] = useState(() => routeSection(prepare));
+  const [deviceId, setDeviceId] = useState('');
   const [editing, setEditing] = useState(null);
   const [editingDisplay, setEditingDisplay] = useState(null);
   const revision = useRef(-1);
@@ -273,7 +296,7 @@ export default function Planner({ prepare = false }) {
   }, []);
   useEffect(() => {
     function openPairing() {
-      if (pairingId(new URL(window.location.href))) selectSection('account');
+      selectSection(routeSection(prepare), false);
     }
 
     window.addEventListener('hashchange', openPairing);
@@ -298,16 +321,18 @@ export default function Planner({ prepare = false }) {
       }).finally(() => { pending = false; });
     }
 
+    const unsubscribe = subscribeChanges(state?.transport, refresh);
     const timer = window.setInterval(refresh, 8000);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     return () => {
       active = false;
+      unsubscribe();
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
     };
-  }, [access, busy, editing, editingDisplay, expandedTrip, state?.member]);
+  }, [access, busy, editing, editingDisplay, expandedTrip, state?.member, state?.transport]);
 
   async function unlock(event) {
     event.preventDefault();
@@ -407,13 +432,16 @@ export default function Planner({ prepare = false }) {
 
   function dismissEditor() {
     setEditing(null);
-    if (prepare) requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
       const trigger = editorTrigger.current;
       (trigger?.isConnected ? trigger : addButton.current)?.focus();
     });
   }
 
-  function selectSection(key) {
+  function selectSection(key, updateUrl = true) {
+    if (!prepare && updateUrl && location.hash !== '#' + key) history.pushState(null, '', location.pathname + '#' + key);
+    setDeviceId('');
+    if (!prepare) window.scrollTo(0,0);
     setMoreOpen(false);
     setSection(key);
     setEditing(null);
@@ -421,6 +449,8 @@ export default function Planner({ prepare = false }) {
     setExpandedTrip('');
     setMessage('');
   }
+
+  function openProfile(profile) { selectSection('displays'); setEditingDisplay(profile); }
 
   const personName = (id) => state.people.find((person) => person.id === id)?.name;
   const rows = state?.[section]
@@ -463,53 +493,13 @@ export default function Planner({ prepare = false }) {
     aria-current={section === key ? 'page' : undefined} onClick={() => selectSection(key)}>{label}</button>;
   const primarySections = ['tasks', 'shopping'];
 
-  return <main className={prepare ? 'planner prepare' : 'planner'}>
-    <header className="planner-header">
-      {prepare ? <div className="prepare-brand"><img src="/prepare/icon-192.png" alt="" width="42" height="42" /><h1>Prepare</h1></div>
-        : <div><a className="planner-muted" href="/">Home Display</a><h1>Household planner</h1>
-          <a className="open-prepare" href="/prepare/">Open Prepare</a></div>}
-      {prepare ? <details ref={settings} className="prepare-settings">
-        <summary>Settings</summary>
-        <div className="prepare-settings-body">
-          {personControls}
-          {memberAccess}
-          {appearance}
-          {access === 'unlocked' && <button type="button" onClick={load} disabled={busy || Boolean(editing)}>Reload household data</button>}
-          <PrepareInstall />
-        </div>
-      </details> : personControls}
-    </header>
-
-    {!prepare && appearance}
-    {prepare && !online && <p className="planner-notice" role="status">You’re offline. Reconnect to save changes.</p>}
-    {message && <p className="planner-message" role="status">{message}</p>}
-    {access === 'loading' && <p role="status">Loading household…</p>}
-    {access === 'error' && <button type="button" onClick={load}>Try again</button>}
-    {access === 'locked' && <><MemberAccess onLogin={() => { selectSection('tasks'); return load(); }} /><form className="edit-form unlock" onSubmit={unlock}>
-      <h2>Unlock {prepare ? 'Prepare' : 'Planner'}</h2>
-      <p className="planner-muted">Enter the household’s Planner code.</p>
-      <label>Planner code<input name="code" type="password" required autoComplete="off" /></label>
-      <button className="primary" disabled={busy} type="submit">Unlock</button>
-    </form></>}
-
-    {access === 'unlocked' && <>
-      {!prepare && state.people.length === 0 && section !== 'people' && section !== 'account' && <p className="planner-notice">Add household members to assign items and record who checks them off. <button onClick={() => selectSection('people')}>Add family members</button></p>}
-      {prepare ? <nav className="prepare-nav" aria-label="Prepare sections">
-        <div className="prepare-nav-main">
-          {sections.filter(([key]) => primarySections.includes(key)).map(sectionButton)}
-          <button type="button" aria-expanded={moreOpen} aria-controls="prepare-more" onClick={() => setMoreOpen(!moreOpen)}
-            className={primarySections.includes(section) ? undefined : 'selected'}>More</button>
-        </div>
-        <div id="prepare-more" className="prepare-nav-more" hidden={!moreOpen}>
-          {sections.filter(([key]) => !primarySections.includes(key)).map(sectionButton)}
-        </div>
-      </nav> : <nav className="planner-tabs" aria-label="Planner sections">{sections.map(sectionButton)}</nav>}
+  const records = access === 'unlocked' && (
       <section className="planner-section" aria-labelledby="section-title">
         <div className="section-heading">
-          <h2 id="section-title">{sections.find(([key]) => key === section)[1]}</h2>
-          {section !== 'account' && <div className="form-actions">
-            {!prepare && <button type="button" onClick={load} disabled={busy}>Reload household data</button>}
-            {section === 'displays' && <button className="primary" type="button" onClick={() => setEditingDisplay({})} disabled={busy}>Add display</button>}
+          <h2 id="section-title">{section === 'displays' && !prepare ? 'Board layouts' : sections.find(([key]) => key === section)?.[1]}</h2>
+          {section !== 'account' && !(state.member && section === 'people') && <div className="form-actions">
+
+            {section === 'displays' && !state.member && <button className="primary" type="button" onClick={() => setEditingDisplay({})} disabled={busy}>Add display</button>}
             {section !== 'photos' && section !== 'displays' && <button className="primary" ref={addButton} type="button" onClick={event => openEditor(event, section === 'tasks' ? { listId: activeList.id, personId: prepare && myTasks ? actor : '' } : {})} disabled={busy}>Add {({
               events: 'event', tasks: 'task', shopping: 'item', trips: 'trip', people: 'person',
             })[section]}</button>}
@@ -517,24 +507,29 @@ export default function Planner({ prepare = false }) {
         </div>
 
         {section === 'tasks' && <>
-          {!prepare && memberAccess}
+          {!prepare && !state.member && <details className="comp-account-tools"><summary>Task identity</summary>{personControls}{memberAccess}</details>}
           <TaskLists prepare={prepare} state={state} selected={activeList.id} busy={busy} save={save} onSelect={id => { setListId(id); setEditing(null); setShowDone(false); }} />
         </>}
         {section === 'tasks' && actor && <label className="check-label">
           <input type="checkbox" checked={myTasks} onChange={(event) => setMyTasks(event.target.checked)} /> My tasks
         </label>}
-        {section === 'account' ? <><DeviceManager displays={state.displays} onAccessChange={clearSession} /><TodoistAccounts /></>
-          : section === 'displays' ? <DisplayManager displays={state.displays} editing={editingDisplay}
+        {section === 'account' ? <>{prepare && !state.member && <DeviceManager displays={state.displays} onAccessChange={clearSession} />}
+          {!prepare && <>{personControls}{memberAccess}{appearance}<a className="comp-action-link" href="/prepare/">Open Prepare</a></>}
+          {!state.member && <TodoistAccounts />}</>
+          : section === 'displays' ? <DisplayManager lists={state.lists} member={state.member} displays={state.displays} editing={editingDisplay}
           setEditing={setEditingDisplay} busy={busy} onSave={(screen) => saveRow('displays', screen)}
           onRemove={(screen) => save('displays', state.displays.filter(({ id }) => id !== screen.id))} />
           : section === 'photos' ? <Photos photos={state.photos} busy={busy} onAdd={(photo) => saveRow('photos', photo)}
           onRemove={remove} onError={setMessage} /> : <>
-          {editing && <Editor key={section + (editing.id || 'new')} section={section} state={state} item={editing} autoFocus={prepare} busy={busy || (prepare && !online)}
+          {editing && <Editor key={section + (editing.id || 'new')} section={section} state={state} item={editing} autoFocus busy={busy || (prepare && !online)}
             onCancel={dismissEditor} onSave={async (row) => {
               const createdBy = row.createdBy || (['tasks', 'shopping'].includes(section) && actor) || undefined;
-              if (await saveRow(section, { ...row, createdBy })) dismissEditor();
+              if (await saveRow(section, { ...row, createdBy })) {
+                if (section === 'tasks' && row.listId) setListId(row.listId);
+                dismissEditor();
+              }
             }} />}
-          {!visibleRows.length && !editing && <p className={prepare ? 'prepare-empty' : 'planner-muted'}>{prepare ? emptyMessage : 'Nothing here yet.'}</p>}
+          {!visibleRows.length && !editing && <p className={prepare ? 'prepare-empty' : 'planner-muted'}>{emptyMessage}</p>}
           {section === 'tasks' && busy && <p role="status">Saving…</p>}
           <ul className="record-list">{visibleRows.map((row) => {
             const latest = row.history?.[row.history.length - 1];
@@ -546,11 +541,11 @@ export default function Planner({ prepare = false }) {
             ].filter(Boolean).join(' · ');
             return <li key={row.id}>
               <div className="record">
-                <div><h3>{row.name || row.title}</h3>{meta && <p>{meta}</p>}
+                <div>{section === 'people' && !prepare && <span className="comp-avatar" aria-hidden="true">{row.name?.trim().slice(0,1)}</span>}<h3>{row.name || row.title}</h3>{meta && <p>{meta}</p>}
                   {row.createdBy && <p>Added by {personName(row.createdBy) || 'Household member'}</p>}
-                  {latest && <p>Last completed {dateLabel(latest.completedAt)} by {personName(latest.personId) || 'Household member'}</p>}
+                  {latest && <p>Last completed {dateLabel(latest.completedAt)} {latest.deviceName ? 'on ' + latest.deviceName : 'by ' + (personName(latest.personId) || 'Household member')}</p>}
                   {section === 'shopping' && row.completedAt && <p>Bought by {personName(row.completedBy) || 'Household member'}</p>}
-                  {row.showOnDisplay === false && section === 'events' && <p>Planner only</p>}
+                  {section === 'events' && <p>{row.visibility === 'private' ? 'Private · Only you' : row.showOnDisplay === false ? 'Shared · Companion only' : 'Shared · Household displays'}</p>}
                 </div>
                 <div className="record-actions">
                   {section === 'trips' && <button onClick={() => setExpandedTrip(expandedTrip === row.id ? '' : row.id)} aria-expanded={expandedTrip === row.id}>Itinerary</button>}
@@ -558,7 +553,7 @@ export default function Planner({ prepare = false }) {
                     checked={false} disabled={busy} onChange={() => complete(row)} />Done</label>}
                   {section === 'shopping' && !row.completedAt &&
                     <button className="primary" onClick={() => complete(row)} disabled={busy}>Mark bought</button>}
-                  <button onClick={event => openEditor(event, row)} disabled={busy}>Edit</button>
+                  {!(section === 'people' && state.member) && <button onClick={event => openEditor(event, row)} disabled={busy}>Edit</button>}
                   {section !== 'people' && <button onClick={() => remove(row)} disabled={busy}>Remove</button>}
                 </div>
               </div>
@@ -577,13 +572,71 @@ export default function Planner({ prepare = false }) {
                   aria-label={(prepare ? 'Reopen ' : 'Complete ') + row.title + (due ? ' ' + due : '')} />
                 {row.title}{due && ' · ' + due}
               </label>{row.completedAt && <div className="record-actions">
-                <button onClick={event => openEditor(event, row)} disabled={busy}>Edit</button>
+                {!(section === 'people' && state.member) && <button onClick={event => openEditor(event, row)} disabled={busy}>Edit</button>}
                 <button onClick={() => remove(row)} disabled={busy}>Remove</button>
               </div>}</div></li>;
             })}</ul>}
           </>}
         </>}
       </section>
-    </>}
+  );
+  const sessionControls = <>
+    {message && <p className="planner-message" role="status">{message}</p>}
+    {access === 'loading' && <p role="status">Loading household…</p>}
+    {access === 'error' && <button type="button" onClick={load}>Try again</button>}
+    {access === 'locked' && <div className="comp-signin"><form className="edit-form unlock" onSubmit={unlock}>
+      <h2>{prepare ? 'Unlock Prepare' : 'Household access'}</h2>
+      <p className="planner-muted">Enter the household’s Planner code.</p>
+      <label>Planner code<input name="code" type="password" required autoComplete="current-password" /></label>
+      <button className="primary" disabled={busy} type="submit">Unlock</button>
+    </form><MemberAccess onLogin={() => { if (prepare) selectSection('tasks'); return load(); }} /></div>}
+  </>;
+  if (prepare) return <main className="planner prepare">
+    <header className="planner-header">
+      <div className="prepare-brand"><img src="/prepare/icon-192.png" alt="" width="42" height="42" /><h1>Prepare</h1></div>
+      <details ref={settings} className="prepare-settings"><summary>Settings</summary>
+        <div className="prepare-settings-body">{personControls}{memberAccess}{appearance}
+          {access === 'unlocked' && <button type="button" onClick={load} disabled={busy || Boolean(editing)}>Reload household data</button>}
+          <PrepareInstall /></div></details>
+    </header>
+    {!online && <p className="planner-notice" role="status">You’re offline. Reconnect to save changes.</p>}
+    {sessionControls}
+    {access === 'unlocked' && <><nav className="prepare-nav" aria-label="Prepare sections">
+      <div className="prepare-nav-main">{sections.filter(([key]) => primarySections.includes(key)).map(sectionButton)}
+        <button type="button" aria-expanded={moreOpen} aria-controls="prepare-more" onClick={() => setMoreOpen(!moreOpen)}
+          className={primarySections.includes(section) ? undefined : 'selected'}>More</button></div>
+      <div id="prepare-more" className="prepare-nav-more" hidden={!moreOpen}>
+        {sections.filter(([key]) => !primarySections.includes(key)).map(sectionButton)}</div></nav>{records}</>}
   </main>;
+
+  const tab = Object.keys(tabSections).find(label => tabSections[label].includes(section)) || 'Home';
+  const labels = { ...Object.fromEntries(sections), devices: 'Devices', displays: 'Board layouts', people: 'People' };
+  const unlocked = access === 'unlocked';
+  const now = new Date();
+  const greet = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
+  const name = unlocked && actor && personName(actor)?.split(' ')[0];
+  const title = !unlocked ? 'Home Display' : section === 'home' ? greet + (name ? ', ' + name : '') : tab;
+  const subtitle = !unlocked ? 'Companion' : 'Our home · ' + now.toLocaleDateString(undefined, { weekday: 'long' });
+  const openDevice = id => { selectSection('devices'); setDeviceId(id); };
+  return <CompanionFrame section={section} title={title} subtitle={subtitle} authenticated={unlocked}
+    disabled={busy} select={selectSection} onScan={unlocked && !state.member && ['Home','Displays'].includes(tab) && section !== 'scan' ? () => selectSection('scan') : null}>
+    {sessionControls}
+    {unlocked && <>
+      {tab !== 'Home' && <nav className="comp-subnav" aria-label={tab + ' sections'}>
+        {tabSections[tab].filter(key => key !== 'scan' && !(key === 'devices' && state.member)).map(key =>
+          <button key={key} disabled={busy} aria-current={key === section ? 'page' : undefined}
+            onClick={() => selectSection(key)}>{labels[key]}</button>)}</nav>}
+      {section === 'home' ? <CompanionHome state={state} select={selectSection} openDevice={openDevice}
+        openProfile={openProfile} onAccessChange={clearSession} add={(key, list) => {
+          selectSection(key);
+          if (list) setListId(list.id);
+          setEditing(list ? { listId: list.id } : {});
+        }} />
+        : ['devices','scan'].includes(section) ? state.member ? <p>Use a household operator code to manage devices.</p>
+          : <div className="planner-section"><DeviceManager key={section + deviceId} initialId={deviceId} startOpen={section === 'scan'}
+            displays={state.displays} onEditProfile={openProfile} onPaired={() => { selectSection('devices'); load(); }} onAccessChange={clearSession}/></div>
+        : records}
+    </>}
+    {!unlocked && <div className="comp-entry-options">{appearance}<a href="/">Open the display app</a></div>}
+  </CompanionFrame>;
 }

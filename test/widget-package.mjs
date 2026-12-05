@@ -9,7 +9,23 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { widgetCatalog as shippingCatalog } from '../src/widget-catalog.js';
+import { validCustomViews } from '../src/widget-catalog.js';
+import { availablePositions, placeWidgets } from '../src/board-layout.js';
+import { makeBoard, templates } from '../src/board-templates.js';
 import { widgetRenderers } from '../scripts/widget-renderers.mjs';
+
+for (const name of Object.keys(templates)) assert.ok(validCustomViews([makeBoard(name,name)]));
+const focus = makeBoard('Focus','Kitchen board');
+const [agenda, clock] = focus.widgets;
+clock.position = availablePositions(focus.widgets, clock.id).at(-1);
+assert.ok(validCustomViews([focus]));
+assert.equal(placeWidgets(focus.widgets)[1].col, clock.position.col);
+assert.equal(placeWidgets(focus.widgets)[1].row, clock.position.row);
+assert.ok(placeWidgets(focus.widgets, true));
+assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...agenda, size: 'S' }] }]));
+assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...clock, size: 'F' }, agenda] }]));
+assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...clock, settings: { mode: 'Unknown' } }] }]));
+assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...clock, position: { col: -1, row: 2 } }] }]));
 
 const root = await mkdtemp(join(tmpdir(), 'home-display-widget-'));
 let server;
@@ -75,7 +91,24 @@ try {
   assert.match(renderToStaticMarkup(createElement(WidgetView, { view })), /Upcoming date/);
   widget.settings = { showDate: false };
   assert.match(renderToStaticMarkup(createElement(WidgetView, { view })), /Date hidden/);
-  console.log('A sixth package registered once passes server validation, appears in the 30-entry library and preview, and renders saved settings.');
+  const { sample } = await server.ssrLoadModule('/src/widget-sample.js');
+  for (const [type, text] of [['calendar','Lunch together'], ['list','Fresh bread']]) {
+    const instance = newWidget(type);
+    const preview = renderToStaticMarkup(createElement(WidgetView, { ...sample, view: { ...focus, widgets: [instance] } }));
+    assert.match(preview, new RegExp(text));
+  }
+  const calendar = newWidget('calendar');
+  const breakfast = { id: 'breakfast', title: 'Breakfast', startAt: '2026-12-05T07:00:00Z' };
+  const schedule = events => renderToStaticMarkup(createElement(WidgetView, {
+    ...sample, board: { ...sample.board, events: [...events, ...sample.board.events] },
+    view: { ...focus, widgets: [calendar] },
+  }));
+  for (const ended of [breakfast, { ...breakfast, endAt: sample.now.toISOString() }]) {
+    assert.doesNotMatch(schedule([ended]), /Breakfast/);
+    assert.match(schedule([ended]), /Lunch together/);
+  }
+  assert.match(schedule([{ ...breakfast, endAt: '2026-12-05T09:00:00Z' }]), /Breakfast/);
+  console.log('Verified board templates, placement, calendar size rules, shared widget content, and package registration in a 30-entry library.');
 } finally {
   if (server) await server.close();
   await rm(root, { recursive: true, force: true });

@@ -1,27 +1,31 @@
 # Screen and widget platform
 
-## First release in this checkout
+## Build a board
 
-A screen is a reusable display profile. In **Planner → Displays**, create or edit a profile. Choose a view to edit it, or select **Add view** to start a custom grid or stack with a clock. Select **Add widget**, search by name or purpose, inspect the sample and add it to the selected view. A type can appear more than once. Expand one widget at a time to change its size, interval, transition and settings. The view list controls which views play and in what order.
+Open **Companion → Displays → Board layouts** and choose **Edit display** on a profile. A profile holds the boards and settings used by its assigned displays. Choose a **Board template** and select **Add board**. Focus starts with an agenda, clock and list. Family hub combines month, list, clock and date widgets. Ambient fills the display with a clock. Blank starts with an empty grid.
 
-**Preview draft** renders sample data at the selected target screen size. When a tile extends below the screen, return to that instance to revise its size or placement. Returning keeps your edits. **Cancel** discards them. **Save display** updates the profile used by paired screens. Assign devices in **Account**.
+Choose **Add widget**, select a package, inspect its sample, and choose a supported size and settings. Add the widget to the board. Select a tile in the board map to edit it. **Landscape position** offers the positions where the widget fits. Automatic placement fills available cells in reading order. **Move widget earlier** and **Move widget later** also control how widgets reflow in portrait.
 
-A grid uses three columns on a wide display. Compact, wide and full occupy one, two and three columns. Stacked views and narrow screens use a single column. An installation supports up to 12 custom views per profile and 12 instances per view. Existing profiles continue to use their saved Today, Tasks due and Photo frame settings.
+**Preview draft** renders sample data at the selected target size. Return to the editor to change a widget or its placement. **Cancel** discards edits. **Save display** updates the profile. The boards checked in **Boards in rotation** appear on the display in the listed order.
 
-| Widget | What a viewer sees | Published sizes | Update choices while visible |
-| --- | --- | --- | --- |
-| Clock | Local date and time in the screen’s time zone and 12/24-hour format | Compact, wide | On the minute |
-| Current weather | City, conditions, temperature, feels-like temperature and daily range | Compact, wide | 15, 30 or 60 minutes |
-| Weather forecast | Next four forecast hours with rain chance and three upcoming daily ranges | Wide, full | 15, 30 or 60 minutes |
-| To-do | Up to six incomplete, display-enabled tasks due today or earlier, with owner and due status | Wide, compact | Read the newest household snapshot every 10 seconds, 1 minute or 5 minutes |
-| Photos | One household image with caption, or instructions for adding the first photo | Wide, full, compact | Advance every 10, 30 or 60 seconds |
+The standard grid uses 12 columns and 6 rows in landscape, and 6 columns and 10 rows in portrait. In landscape the standard widget sizes are S (2 × 2), M (4 × 2), L (4 × 4), W (8 × 2), XL (8 × 4) and F (12 × 6). The editor checks capacity in both orientations. A profile supports up to 12 custom boards, each with up to 12 instances. Flexible grid and Stack support the earlier layouts and compact, wide and full sizes.
+
+| Widget | Content and settings | Supported sizes |
+| --- | --- | --- |
+| Clock | Digital, analog, word or flip face. Choose a style, time format, additional city, seconds and date. | S, M, L, W, F, compact, wide |
+| Calendar | Date, week, month or schedule from shared household events, with a 1–14 day agenda window. | Date S/M, week and month L/XL/F, schedule M/L/W/XL/F |
+| List | Open display-enabled tasks from all shared lists or one selected list. Choose sorting, assignee labels and checklist style. | S, M, L, W, XL, F |
+| Current weather | City, conditions, temperature, feels-like temperature and daily range, refreshed every 15, 30 or 60 minutes. | Compact, wide |
+| Weather forecast | Next four forecast hours and three upcoming daily ranges. | Wide, full |
+| To-do | Incomplete household tasks due today or earlier, or active tasks from a connected Todoist account. | Wide, compact |
+| Photos | Household photo and caption. Advance every 10, 30 or 60 seconds. | Wide, full, compact |
 
 The host applies the selected entry transition on mount. Photos also transition when the displayed photo changes. Reduced-motion preferences disable these effects. Household sync and device revocation keep their existing cadence independently of widget presentation. Weather uses the existing city cache and shows sample or stale status when appropriate. A display with multiple weather instances may make duplicate network requests.
 
 ## Connecting Todoist to a to-do widget
 
-1. In **Planner → Account → Todoist accounts**, enter a recognizable label such as Personal or Work and choose **Connect Todoist account**. On Todoist’s consent page, confirm the intended Todoist identity and grant read-only access. Repeat for another account.
-2. Open **Planner → Displays**, edit a custom view and select **Task account** on each to-do widget. Save the profile. **Household tasks** preserves the existing due-today and overdue list. A connected account displays up to six active tasks from Todoist in the order its API returns, including undated tasks.
+1. In **Companion → Household → Account → Todoist accounts**, enter a recognizable label such as Personal or Work and choose **Connect Todoist account**. On Todoist’s consent page, confirm the intended Todoist identity and grant read-only access. Repeat for another account.
+2. Open **Companion → Displays → Board layouts**, edit a custom view and select **Task account** on each to-do widget. Save the profile. **Household tasks** preserves the existing due-today and overdue list. A connected account displays up to six active tasks from Todoist in the order its API returns, including undated tasks.
 3. **Reconnect** renews authorization under the existing connection ID, so saved widget selections continue working. **Disconnect** removes Home Display’s stored credential. A widget still assigned to that ID shows a disconnected message on its next refresh. Select another account or household tasks to replace it. Provider-side grants can also be revoked in Todoist.
 
 ### Server configuration
@@ -41,8 +45,8 @@ Keep the encryption key available across restarts and backups. Replacing it requ
 ## Contribution path available today
 
 1. Copy `src/widgets/clock/` to `src/widgets/<type>/`. Choose a stable type such as `agenda`. Each package has a `manifest.json` and a `Widget.jsx` with a default React component export. Give the manifest a unique `publisher/widget` package ID, numeric major.minor.patch release and inclusive host API range. The current host API is 1.
-2. Write a short, searchable `description` of the widget’s purpose and a `source` that names its data source. List supported sizes, transitions and refresh intervals in seconds, with the default first. Declare the capabilities the renderer uses. The host supplies screen time, clock format, widget instance and resolved settings. The `weather` capability adds the screen location and demo flag. The `tasks`, `people` and `photos` capabilities add the corresponding arrays to the renderer’s `board` prop. Use the supplied sample values in previews. These capabilities describe props for reviewed, bundled JavaScript.
-3. Define optional boolean settings with a label and default. The clock’s **Show date** defaults to true. Planner builds the controls from the schema. Both the Worker and local server validate saved values. Give new settings defaults and retain supported sizes, intervals, transitions and keys until a migration has shipped.
+2. Write a short, searchable `description` of the widget’s purpose and a `source` that names its data source. List supported sizes, transitions and refresh intervals in seconds, with the default first. Declare the capabilities the renderer uses. The host supplies screen time, clock format, widget instance and resolved settings. The `weather` capability adds the screen location and demo flag. The `tasks`, `sharedItems`, `events`, `people` and `photos` capabilities add the corresponding arrays to the renderer’s `board` prop. Use the supplied sample values in previews. These capabilities describe props for reviewed, bundled JavaScript.
+3. Define optional boolean or choice settings with a label and default. A choice field declares an array of string `options` that includes its default. The clock’s **Show date** defaults to true. Planner builds the controls from the schema. Both the Worker and local server validate saved values. Give new settings defaults and retain supported sizes, intervals, transitions and keys until a migration has shipped.
 4. Add one export to `src/widget-packages.js` using the directory name as its stable type. For an agenda package, use the line below. The catalog uses the manifest, and the browser build imports the default renderer from the matching directory. Keep this type stable because saved profiles reference it.
 
 ```js

@@ -38,7 +38,11 @@ export function displayState(state, screenId = 'default', includePhotos = false)
     revision: state.revision,
     screen,
     people: state.people.map(({ id, name }) => ({ id, name })),
-    events: state.events.filter((event) => event.showOnDisplay !== false),
+    events: state.events.filter(event => event.visibility !== 'private' && event.showOnDisplay !== false)
+      .map(({ id, title, startAt, endAt, personId, person, location }) => ({ id, title, startAt, endAt, personId, person, location })),
+    sharedItems: state.tasks.filter(task => family.has(task.listId || 'family') && task.showOnDisplay && !task.completedAt)
+      .map(({ id, title, due, personId, listId }) => ({ id, title, due, personId, listId,
+        listTitle: state.lists?.find(list => list.id === listId)?.title })),
     tasks: state.tasks.filter((task) => (!task.listId || family.has(task.listId)) && task.showOnDisplay && task.due && !task.completedAt)
       .map(({ id, title, due, personId }) => ({ id, title, due, personId })),
     photos: includePhotos || screen.views.includes('photos') || screen.customViews?.some(view => screen.views.includes(view.id) && view.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('photos'))) ? state.photos : [],

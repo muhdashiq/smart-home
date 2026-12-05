@@ -57,10 +57,16 @@ function Camera({ onCode, onError }) {
   return <video ref={videoRef} className="tv-scan-video" autoPlay muted playsInline aria-label="QR code camera preview" />;
 }
 
-export default function ScanTv({ onApproved, onAccessChange }) {
+export default function ScanTv({ onApproved, onAccessChange, displays = [], startOpen = false }) {
   const [id, setId] = useState(() => pairingId(new URL(window.location.href)));
   const [name, setName] = useState('');
-  const [scanning, setScanning] = useState(false);
+  const [scanning, setScanning] = useState(startOpen && !id);
+  const [manual, setManual] = useState(false);
+  const [code, setCode] = useState('');
+  const [confirmedCode, setConfirmedCode] = useState('');
+  const [room, setRoom] = useState('');
+  const [profile, setProfile] = useState('template-family');
+  const [theme, setTheme] = useState('daylight');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -74,6 +80,28 @@ export default function ScanTv({ onApproved, onAccessChange }) {
     window.addEventListener('hashchange', openPairing);
     return () => window.removeEventListener('hashchange', openPairing);
   }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    let current = true;
+    householdRequest('pair-lookup', 'POST', { id }).then(result => {
+      if (current) setConfirmedCode(result.shortCode);
+    }).catch(error => { if (current) { if (error.status === 410) clearPairing(); setMessage(error.message); } });
+    return () => { current = false; };
+  }, [id]);
+
+  async function lookup(event) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage('');
+    try {
+      const found = await householdRequest('pair-lookup', 'POST', { shortCode: code.trim().toUpperCase() });
+      setId(found.id);
+      setManual(false);
+      setScanning(false);
+    } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  }
 
   const onCode = useCallback((text) => {
     try {
@@ -91,6 +119,7 @@ export default function ScanTv({ onApproved, onAccessChange }) {
 
   const onCameraError = useCallback((error) => {
     setScanning(false);
+    setManual(true);
     setMessage(error);
   }, []);
 
@@ -98,8 +127,22 @@ export default function ScanTv({ onApproved, onAccessChange }) {
     setId(null);
     setName('');
     setScanning(false);
+    setCode('');
+    setConfirmedCode('');
+    setRoom('');
+    setManual(false);
     const url = new URL(window.location.href);
     if (pairingId(url)) window.history.replaceState(window.history.state, '', url.pathname + url.search);
+  }
+
+  async function cancelSetup() {
+    setBusy(true);
+    try {
+      await householdRequest('pair-cancel', 'POST', { id });
+      clearPairing();
+      setMessage('Setup cancelled.');
+    } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
   }
 
   async function approve(event) {
@@ -108,7 +151,9 @@ export default function ScanTv({ onApproved, onAccessChange }) {
     setBusy(true);
     setMessage('');
     try {
-      await householdRequest('pair-approve', 'POST', { id, name });
+      await householdRequest('pair-approve', 'POST', { id, name, room,
+        ...(profile.startsWith('template-') ? { template: profile.slice(9), theme } : { profileId: profile.slice(8) }),
+      });
       onApproved();
       if (hash === window.location.hash) {
         clearPairing();
@@ -125,21 +170,36 @@ export default function ScanTv({ onApproved, onAccessChange }) {
   }
 
   return <section className="planner-tv-scan" aria-label="Device pairing">
-    {!id && !scanning && <button className="primary" type="button" disabled={busy} onClick={() => { setMessage(''); setScanning(true); }}>Add device</button>}
-    {scanning && <div className="edit-form tv-scan-panel">
+    {!id && !scanning && !manual && <button className="primary" type="button" disabled={busy} onClick={() => { setMessage(''); setScanning(true); }}>Add device</button>}
+    {!id && !manual && <button type="button" onClick={() => { setScanning(false); setManual(true); setMessage(''); }}>Enter pairing code</button>}
+    {!id && manual && <form className="edit-form tv-scan-panel" onSubmit={lookup}>
+      <label>Six-character pairing code<input autoFocus required maxLength={6} minLength={6} value={code} autoCapitalize="characters"
+        onChange={event => setCode(event.target.value.toUpperCase())} /></label>
+      <div className="form-actions"><button className="primary" disabled={busy || code.trim().length !== 6}>Find display</button>
+        <button type="button" onClick={clearPairing}>Cancel</button></div>
+    </form>}
+    {scanning && !id && <div className="edit-form tv-scan-panel">
       <h3>Scan the device’s QR code</h3>
       <Camera onCode={onCode} onError={onCameraError} />
       <button type="button" onClick={clearPairing}>Cancel</button>
     </div>}
     {id && <form className="edit-form tv-scan-panel" onSubmit={approve}>
-      <h3>Pair device {pairingLabel(id)}?</h3>
-      <p>Check that this ID matches the one shown on the device.</p>
+      <h3>Pair display {confirmedCode || pairingLabel(id)}?</h3>
+      <p>Confirm the code on your screen to add it to this household.</p>
       <div className="form-grid"><label>Device name (optional)
         <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Kitchen TV" maxLength={60} disabled={busy} />
-      </label></div>
+      </label>
+      <label>Room<input value={room} onChange={event => setRoom(event.target.value)} maxLength={60} placeholder="Kitchen" /></label>
+      <label>Starting board<select value={profile} onChange={event => setProfile(event.target.value)}>
+        <optgroup label="New display layout"><option value="template-family">Family hub</option><option value="template-focus">Focus</option><option value="template-ambient">Ambient clock</option></optgroup>
+        {displays.length > 0 && <optgroup label="Use existing layout">{displays.map(display => <option key={display.id} value={'profile-' + display.id}>{display.name}</option>)}</optgroup>}
+      </select></label>
+      {profile.startsWith('template-') && <label>Display theme<select value={theme} onChange={event => setTheme(event.target.value)}>
+        {['Daylight', 'Midnight', 'Garden', 'Auto'].map(option => <option key={option} value={option.toLowerCase()}>{option}</option>)}
+      </select></label>}</div>
       <div className="form-actions">
         <button className="primary" type="submit" disabled={busy}>Approve device</button>
-        <button type="button" disabled={busy} onClick={() => { clearPairing(); setMessage(''); }}>Cancel</button>
+        <button type="button" disabled={busy} onClick={cancelSetup}>Cancel</button>
       </div>
     </form>}
     {message && <p className="planner-message" role="status">{message}</p>}

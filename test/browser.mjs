@@ -66,13 +66,13 @@ try {
   }
 
   await command('Page.navigate', { url: origin + '/?widget-preview=1' });
-  await waitFor(() => evaluate("document.querySelectorAll('.widget-slot .clock-card').length === 2"), 'sample clock in both published sizes');
+  await waitFor(() => evaluate("document.querySelectorAll('.widget-slot .clock-card').length === 7"), 'sample clock in every published size');
   await evaluate("document.querySelector('input[type=checkbox]').click()");
   await waitFor(() => evaluate("document.body.textContent.includes('This widget is unavailable.')"), 'isolated tile failure');
-  assert.equal(await evaluate("document.querySelectorAll('.widget-slot .clock-card').length"), 1);
+  assert.equal(await evaluate("document.querySelectorAll('.widget-slot .clock-card').length"), 6);
   await evaluate("document.querySelector('input[type=checkbox]').click()");
   await evaluate("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Retry widget').click()");
-  await waitFor(() => evaluate("document.querySelectorAll('.widget-slot .clock-card').length === 2"), 'tile retry');
+  await waitFor(() => evaluate("document.querySelectorAll('.widget-slot .clock-card').length === 7"), 'tile retry');
   for (const [type, selector, count] of [['current', '.current-card', 2], ['forecast', '.forecast-card', 2],
     ['todo', '.due-board li', 2], ['photos', '.photo-frame img', 3]]) {
     await evaluate(`document.querySelector('select').value = ${JSON.stringify(type)};
@@ -86,11 +86,11 @@ try {
   assert.equal(pairStart.status, 200);
   await command('Page.navigate', { url: origin + '/planner#pair=' + pairing.id });
   await waitFor(() => evaluate("document.querySelector('input[name=code]') !== null"), 'Planner unlock');
-  await evaluate("document.querySelector('.planner > .theme-picker summary').click(); document.querySelector('.planner > .theme-picker input[value=ember]').click()");
+  await evaluate("document.querySelector('.comp-entry-options .theme-picker summary').click(); document.querySelector('.comp-entry-options .theme-picker input[value=ember]').click()");
   assert.equal(await evaluate("getComputedStyle(document.documentElement).backgroundColor"), 'rgb(32, 21, 16)');
   await evaluate("document.querySelector('input[name=code]').value = 'TEST-PLANNER'; document.querySelector('.unlock button').click()");
   await waitFor(() => evaluate("Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Approve device')"), 'the Account pairing form');
-  assert.equal(await evaluate("document.querySelector('.planner-tabs button[aria-current]').textContent"), 'Account');
+  assert.equal(await evaluate("document.querySelector('.comp-nav button[aria-current]').textContent"), 'Displays');
   await evaluate(`const input = document.querySelector('input[placeholder="Kitchen TV"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Browser Test Display');
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -111,7 +111,13 @@ try {
     await clickSelector(`button[data-widget-type="${type}"]`);
     await click('Add to ' + viewName);
   };
-  const toggleToday = () => clickSelector('[aria-label="Include Today in rotation"]');
+  const toggleDefault = () => clickSelector('[aria-label="Include Family hub in rotation"]');
+  async function addFlexibleBoard() {
+    await fill('select:has(option[value="Flexible grid"])', 'Flexible grid');
+    await click('Add board');
+  }
+  await click('Household');
+  await click('Account');
   // Replace the consent page at Chrome's network boundary. The application still starts
   // authorization, navigates back with state, and exchanges the code through the Worker.
   let consentingName;
@@ -134,7 +140,7 @@ try {
     await waitFor(() => evaluate(`document.body.textContent.includes(${JSON.stringify(name + ' is connected.')})`), name + ' consent callback');
   }
   await command('Fetch.disable');
-  assert.equal(await evaluate("document.querySelector('.planner > .theme-picker input:checked').value"), 'ember');
+  assert.equal(await evaluate("document.querySelector('.planner-section .theme-picker input:checked').value"), 'ember');
   assert.equal(await evaluate("getComputedStyle(document.documentElement).backgroundColor"), 'rgb(32, 21, 16)');
   await click('Displays');
   await click('Add display');
@@ -143,7 +149,7 @@ try {
   await openProfileSettings();
   await fill('.display-editor input[placeholder="Household default"]', 'UTC');
   await fill('select:has(option[value="24"])', '24');
-  await click('Add view');
+  await addFlexibleBoard();
   await evaluate("Array.from(document.querySelectorAll('.display-editor label')).find(label => label.textContent.trim() === 'Show date').querySelector('input').click()");
   await click('Add widget');
   await fill('input[aria-label="Search widgets"]', 'no such result');
@@ -162,7 +168,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('${previewFrame}').contentDocument.querySelectorAll('.widget-slot').length`), 5);
   await click('Edit Photos');
   await waitFor(() => evaluate("!document.querySelector('.draft-preview')"), 'return to overflowing instance');
-  await toggleToday();
+  await toggleDefault();
   await evaluate("document.querySelector('.sleep-settings input[type=checkbox]').click()");
   const wallTime = (offset) => new Date(Date.now() + offset * 60_000).toISOString().slice(11, 16);
   await fill('.sleep-settings input[type=time]', wallTime(-5));
@@ -177,7 +183,7 @@ try {
   assert.equal(await evaluate("document.querySelector('[name=displayName]').value"), 'Night Test');
   await click('Save display');
   await waitFor(() => evaluate("!document.querySelector('.display-editor') && document.body.textContent.includes('Night Test')"), 'saved sleep profile');
-  await click('Account');
+  await click('Devices');
   await waitFor(() => evaluate("Boolean(document.querySelector('.device-record input'))"), 'device selection');
   await evaluate("document.querySelector('.device-record input').click()");
   await fill('.device-actions select', 'night-test');
@@ -210,7 +216,7 @@ try {
   await waitFor(() => evaluate("document.querySelector('.display-notice')?.textContent === 'Dinner is ready'"), 'wake override and message');
   await waitFor(() => evaluate("document.querySelectorAll('.widget-slot').length === 5"), 'five widgets on the assigned custom view');
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.custom-view h1, .custom-view h2'), el => el.textContent.trim())"),
-    ['View 1', 'Current weather · Bengaluru', 'Upcoming weather', 'Tasks due', 'Photo frame']);
+    ['View 1', 'Clock', 'Current weather · Bengaluru', 'Upcoming weather', 'Tasks due', 'Photo frame']);
   assert.equal(await evaluate("document.querySelector('.widget-slot .clock-card .date-label') === null"), true);
   const fullscreenLabel = () => evaluate("document.querySelector('.display-controls button')?.textContent");
   async function clickFullscreen() {
@@ -246,7 +252,7 @@ try {
   await waitFor(() => evaluate(`fetch('/api/household/devices').then(response => response.json()).then(({ devices }) =>
     devices.find(({ id }) => id === ${JSON.stringify(deviceId)}).actions.some(({ kind, status }) => kind === 'reload' && status === 'applied'))`),
   'the reloaded display acknowledging the action');
-  await command('Page.navigate', { url: origin + '/planner#pair=' + pairing.id });
+  await command('Page.navigate', { url: origin + '/planner#devices' });
   await waitFor(() => evaluate("Boolean(document.querySelector('.device-record button'))"), 'device list');
   await click('Displays');
   await waitFor(() => evaluate("Boolean(document.querySelector('.managed-displays'))"), 'display profiles');
@@ -270,7 +276,7 @@ try {
   await fill('input[name=displayName]', 'Hall');
   await openProfileSettings();
   await evaluate("document.querySelector('.display-editor .theme-picker summary').click(); document.querySelector('.display-editor input[value=glacier]').click()");
-  await click('Add view');
+  await addFlexibleBoard();
   await fill('.display-editor input[maxlength="60"]', 'Hall clock');
   await fill('select:has(option[value="stack"])', 'stack');
   await fill('select:has(option[value="compact"])', 'wide');
@@ -301,7 +307,7 @@ try {
   assert.deepEqual(await evaluate(`Array.from(document.querySelector('${previewFrame}').contentDocument.querySelectorAll('.due-board h2'), h => h.textContent)`), connected.map(account => account.name));
   assert.equal(await privateReads(), readsBeforePreview);
   await click('Back to view');
-  await toggleToday();
+  await toggleDefault();
   await click('Save display');
   await waitFor(() => evaluate("!document.querySelector('.display-editor') && !!document.querySelector('input[aria-label=\"Hall link\"]')"), 'saved Hall profile');
   const hall = frameDocument('hall');
@@ -316,13 +322,13 @@ try {
   const savedPlanner = () => evaluate("fetch('/api/household/planner').then(r => r.json()).then(state => state.displays)");
   const savedProfiles = await savedPlanner();
   await evaluate("document.querySelector('input[aria-label=\"Default display link\"]').closest('.record').querySelector('button').click()");
-  await click('Add view');
+  await addFlexibleBoard();
   await click('Cancel');
   assert.deepEqual(await savedPlanner(), savedProfiles, 'Opening and cancelling a legacy profile preserves its stored shape');
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await click('Add display');
   await fill('input[name=displayName]', 'Discard this draft');
-  await click('Add view');
+  await addFlexibleBoard();
   for (let index = 1; index < 12; index++) await addWidget('clock', 'View 1');
   assert.equal(await evaluate("document.querySelectorAll('.widget-row-toggle').length"), 12);
   assert.ok(await evaluate("Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Add widget').disabled"));
@@ -336,7 +342,7 @@ try {
   await command('Emulation.clearDeviceMetricsOverride');
 
   await evaluate("Array.from(document.querySelectorAll('.managed-displays .record')).find(row => row.querySelector('h3').textContent === 'Night Test').querySelector('button').click()");
-  await click('Add view');
+  await addFlexibleBoard();
   await fill('.display-editor input[value="View 2"]', 'Bedside clock');
   await openProfileSettings();
   await fill('.display-editor select:has(option[value="25"])', '10');
@@ -362,32 +368,40 @@ try {
   await waitFor(() => headingIs('Bedside clock'), 'saved rotation order after reload');
   await waitFor(() => evaluate(hallLayout), 'saved Hall layout after reload');
   assert.equal(await evaluate(`getComputedStyle(${hall}.documentElement).backgroundColor`), 'rgb(225, 237, 242)');
-  assert.equal(await evaluate(`getComputedStyle(${paired}.documentElement).backgroundColor`), 'rgb(11, 20, 35)');
-  await openDisplay('legacy', '/?preview=1&demo=1');
+  assert.equal(await evaluate(`getComputedStyle(${paired}.documentElement).backgroundColor`), 'rgb(230, 234, 227)');
+  await evaluate(`fetch('/api/household/planner').then(r => r.json()).then(state => {
+    state.displays.push({id:'legacy', name:'Previous Today board', views:['today'], widgets:['clock','event','current','forecast'],
+      seconds:25, large:false, location:null, timeZone:null});
+    return fetch('/api/household/planner', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(state)})
+      .then(r => { if(!r.ok) throw new Error('Legacy fixture failed'); });
+  })`);
+  await openDisplay('legacy', '/?display=legacy&preview=1&demo=1');
   await waitFor(() => evaluate(`${frameDocument('legacy')}.querySelectorAll('.board > .panel').length === 4`), 'legacy Today layout');
   console.log('Chrome passed live profile editing, view reordering and rotation, two independent saved screens, and legacy Today rendering.');
 
-  await click('Account');
+  await click('Devices');
   await waitFor(() => evaluate("Boolean(document.querySelector('.device-record button'))"), 'device list after layout review');
-  await evaluate("window.confirm = () => true; document.querySelector('.device-record button').click()");
+  await evaluate("window.confirm = () => true; document.querySelector('.device-record button[aria-label^=Remove]').click()");
   await waitFor(() => evaluate("document.body.textContent.includes('Browser Test Display was removed.') && !document.querySelector('.device-record')"), 'device removal');
   assert.equal((await fetch(origin + '/api/household/display', { headers: { Cookie: cookie } })).status, 401);
   console.log('Chrome passed pairing, sleep scheduling and colors, remote assignment, wake and message actions, reload acknowledgement, fullscreen, and removal.');
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await click('Family');
+  await command('Page.navigate', {url: origin + '/planner#people'});
+  await command('Page.reload');
+  await waitFor(() => evaluate("document.querySelector('#section-title')?.textContent === 'Family'"), 'household people');
   await click('Add person');
   await fill('input[name=name]', 'Mobile member');
   await click('Save');
   await waitFor(() => evaluate("document.querySelector('.record h3')?.textContent === 'Mobile member'"), 'new family member');
+  await click('Account');
   const person = await evaluate("document.querySelector('.planner-user select option:last-child').value");
   await fill('.planner-user select', person);
-  await click('Tasks');
-  await evaluate("document.querySelector('.planner-section details summary').click()");
+  await evaluate("document.querySelector('.planner-section details.edit-form summary').click()");
   await click('Create my member code');
   await waitFor(() => evaluate("Boolean(document.querySelector('input[readonly]'))"), 'member code issued');
   const memberCode = await evaluate("document.querySelector('input[readonly]').value");
   await click('I saved my code');
-  await waitFor(() => evaluate("document.querySelector('.planner-user select').disabled"), 'member sign-in');
+  await waitFor(() => evaluate("document.querySelector('.comp-subnav [aria-current]')?.textContent === 'Tasks' && !document.querySelector('.comp-account-tools')"), 'member sign-in');
   await click('New list');
   await fill('input[name=title]', 'Errands');
   await click('Create list');
@@ -415,15 +429,43 @@ try {
   await waitFor(() => evaluate('Boolean(document.querySelector(' + JSON.stringify(occurrence) + '))'), 'completed monthly occurrence');
   await evaluate('document.querySelector(' + JSON.stringify(occurrence) + ').click()');
   await waitFor(() => evaluate("fetch('/api/household/planner').then(r => r.json()).then(s => { const t = s.tasks.find(t => t.title === 'Monthly bill'); return t.due === '2030-01-31' && t.history?.length === 0; })"), 'restored monthly due date');
+  await evaluate('window.confirm = () => true');
   await click('Share with family');
   await waitFor(() => evaluate("document.querySelector('optgroup:last-child')?.textContent.includes('Errands')"), 'family sharing');
+  await click('Household');
+  await click('Account');
   await click('Lock Planner');
   await waitFor(() => evaluate("Boolean(document.querySelector('.unlock'))"), 'locked planner');
-  await evaluate("document.querySelector('.planner > details.edit-form summary').click()");
-  await fill('input[autocomplete=current-password]', memberCode);
+  await evaluate("document.querySelector('.comp-signin details.edit-form summary').click()");
+  await fill('.comp-signin details input[autocomplete=current-password]', memberCode);
   await click('Sign in with member code');
-  await waitFor(() => evaluate("document.querySelector('.planner-user select')?.disabled && document.querySelector('.planner-tabs [aria-current]')?.textContent === 'Tasks'"), 'mobile member login');
+  await waitFor(() => evaluate("document.querySelector('.planner-user select')?.disabled && document.querySelector('.comp-subnav [aria-current]')?.textContent === 'Account'"), 'mobile member login');
   console.log('Chrome passed member enrollment, personal list creation, checking, reopening, sharing and member sign-in at phone width.');
+  await click('Home');
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('.comp-nav button'), b => b.textContent).join(',')"), 'Home,Displays,Content,Household');
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+  await click('Add to list');
+  await fill('input[name=title]', 'Milk for the shared board');
+  await click('Save');
+  await waitFor(() => evaluate("fetch('/api/household/display').then(r => r.json()).then(s => s.sharedItems?.some(i => i.title === 'Milk for the shared board'))"), 'Home quick add on shared board');
+  await click('Home');
+  await click('Add event');
+  await fill('input[name=title]', 'Personal appointment');
+  await fill('input[name=startAt]', '2030-01-18T18:00');
+  assert.equal(await evaluate("document.querySelector('[name=visibility]').value"), 'private');
+  await click('Save');
+  await waitFor(() => evaluate("document.querySelector('.record-list')?.textContent.includes('Private · Only you')"), 'private member event');
+  assert.equal(await evaluate("fetch('/api/household/display').then(r => r.text()).then(t => t.includes('Personal appointment'))"), false);
+  await click('Edit');
+  await fill('select[name=visibility]', 'shared');
+  await evaluate("const share = document.querySelector('input[name=showOnDisplay]'); if (!share.checked) share.click()");
+  await click('Save');
+  await waitFor(() => evaluate("fetch('/api/household/display').then(r => r.json()).then(s => s.events.some(e => e.title === 'Personal appointment'))"), 'shared event on board');
+  await command('Page.reload');
+  await waitFor(() => evaluate("document.querySelector('.record-list')?.textContent.includes('Personal appointment')"), 'calendar route and event after reload');
+  await click('Household');
+  await click('Account');
+  console.log('Chrome passed mobile Companion quick actions, list sharing, private event isolation, sharing an event, and persistence.');
   await testPrepare({ command, evaluate, waitFor, origin, server, click, fill, clickSelector, moveWithKeyboard });
 } finally {
   socket?.close();

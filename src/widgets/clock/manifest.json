@@ -1,12 +1,17 @@
 {
   "packageId": "home-display/clock",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "hostApi": {
     "min": 1,
     "max": 1
   },
   "title": "Clock",
   "sizes": [
+    "M",
+    "S",
+    "L",
+    "W",
+    "F",
     "compact",
     "wide"
   ],
@@ -23,6 +28,58 @@
       "type": "boolean",
       "label": "Show date",
       "default": true
+    },
+    "mode": {
+      "type": "choice",
+      "label": "Clock face",
+      "options": [
+        "Digital",
+        "Analog",
+        "Word",
+        "Flip"
+      ],
+      "default": "Digital"
+    },
+    "style": {
+      "type": "choice",
+      "label": "Clock style",
+      "options": [
+        "Minimal",
+        "Bold",
+        "Outline",
+        "Ambient"
+      ],
+      "default": "Minimal"
+    },
+    "format": {
+      "type": "choice",
+      "label": "Time format",
+      "options": [
+        "Display setting",
+        "12-hour",
+        "24-hour"
+      ],
+      "default": "Display setting"
+    },
+    "showSeconds": {
+      "type": "boolean",
+      "label": "Show seconds",
+      "default": false
+    },
+    "city": {
+      "type": "choice",
+      "label": "Additional city",
+      "options": [
+        "None",
+        "London",
+        "Tokyo",
+        "New York",
+        "Sydney",
+        "Paris",
+        "Dubai",
+        "Bengaluru"
+      ],
+      "default": "None"
     }
   },
   "description": "See the local time and date at a glance.",

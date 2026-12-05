@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -159,6 +159,9 @@ if (process.argv[2] === 'serve') {
   assert.equal(response.status, 200);
   const plannerCookie = response.headers.get('set-cookie').split(';')[0];
   assert.equal((await api(origin, 'devices')).status, 401);
+  const legacyExpiry = Math.floor(Date.now() / 1000) + 300;
+  const oldSession = createHmac('sha256', env.PLANNER_CODE).update('planner:' + legacyExpiry).digest('hex');
+  assert.equal((await api(origin, 'planner', 'GET', undefined, 'home_display_planner=' + legacyExpiry + '.' + oldSession)).status, 401);
   assert.equal((await api(origin, 'devices', 'DELETE', undefined, plannerCookie, 'https://elsewhere.test')).status, 403);
 
   async function pair(name) {
@@ -304,6 +307,19 @@ if (process.argv[2] === 'serve') {
   const alice = await enroll('alice');
   const ben = await enroll('ben');
   assert.equal((await api(origin, 'member', 'POST', { action: 'enroll', person: 'alice' }, plannerCookie)).status, 409);
+  assert.equal((await api(origin, 'devices', 'DELETE', undefined, alice)).status, 403);
+  assert.equal((await api(origin, 'member', 'POST', { action: 'enroll', person: 'ben' }, alice)).status, 403);
+  assert.equal((await api(origin, 'planner', 'GET', undefined, alice.split('~')[0])).status, 401);
+  const privateEvent = await snapshot(alice);
+  privateEvent.events.push({ id: 'alice-calendar', title: 'Private appointment', visibility: 'private', showOnDisplay: true });
+  assert.equal((await put(alice, privateEvent)).status, 200);
+  for (const cookie of [ben, plannerCookie]) {
+    const state = await snapshot(cookie);
+    assert.ok(!JSON.stringify(state).includes('Private appointment'));
+    assert.equal((await put(cookie, state)).status, 200);
+  }
+  assert.ok((await snapshot(alice)).events.some(row => row.ownerId === 'alice' && row.title === 'Private appointment'));
+  assert.ok(!(await (await api(origin, 'display', 'GET', undefined, plannerCookie)).text()).includes('Private appointment'));
   const aliceState = await snapshot(alice);
   assert.equal(aliceState.tasks.find(task => task.id === 'legacy').listId, 'family');
   aliceState.lists.push({ id: 'errands', title: 'Errands', visibility: 'personal', owner: 'alice' });
@@ -331,6 +347,46 @@ if (process.argv[2] === 'serve') {
   delete reopen.tasks.find(row => row.id === 'parcel').completedAt;
   assert.equal((await put(alice, reopen)).status, 200);
   assert.ok(!(await snapshot(ben)).tasks.find(row => row.id === 'parcel').completedAt);
+  const challenge = await (await api(origin, 'pair-start', 'POST')).json();
+  assert.match(challenge.shortCode, /^[A-Z2-9]{6}$/);
+  assert.equal((await api(origin, 'pair-lookup', 'POST', { shortCode: challenge.shortCode }, alice)).status, 403);
+  const matchCode = await (await api(origin, 'pair-lookup', 'POST', { shortCode: challenge.shortCode }, plannerCookie)).json();
+  assert.equal(matchCode.id, challenge.id);
+  assert.equal((await (await api(origin, 'pair-poll', 'POST', challenge)).json()).connected, true);
+  const setup = { id: challenge.id, name: 'Hallway', room: 'Hall', template: 'focus', theme: 'garden' };
+  assert.equal((await api(origin, 'pair-approve', 'POST', setup, plannerCookie)).status, 200);
+  assert.equal((await api(origin, 'pair-approve', 'POST', setup, plannerCookie)).status, 410);
+  assert.equal((await api(origin, 'pair-lookup', 'POST', { shortCode: challenge.shortCode }, plannerCookie)).status, 410);
+  const paired = await api(origin, 'pair-poll', 'POST', challenge);
+  const newCookie = paired.headers.get('set-cookie').split(';')[0];
+  assert.equal((await api(origin, 'pair-poll', 'POST', challenge)).headers.get('set-cookie').split(';')[0], newCookie);
+  const fullBoard = await (await api(origin, 'display-sync', 'POST', {}, newCookie)).json();
+  assert.equal((await api(origin, 'pair-poll', 'POST', challenge)).headers.get('set-cookie'), null);
+  assert.equal(fullBoard.screen.theme, 'garden');
+  assert.equal(fullBoard.screen.customViews[0].name, 'Focus');
+  assert.ok(fullBoard.sharedItems.some(item => item.id === 'parcel'));
+  const check = { id: 'parcel', completed: true, operation: 'operation-88', screen: fullBoard.screen.id };
+  assert.equal((await api(origin, 'display-check', 'POST', check, plannerCookie)).status, 401);
+  assert.equal((await api(origin, 'display-check', 'POST', { ...check, deviceId: 'another' }, newCookie)).status, 403);
+  assert.equal((await api(origin, 'display-check', 'POST', check, newCookie)).status, 200);
+  assert.equal((await api(origin, 'display-check', 'POST', check, newCookie)).status, 200);
+  const completed = (await snapshot(alice)).tasks.find(task => task.id === 'parcel');
+  assert.equal(completed.history.at(-1).deviceName, 'Hallway');
+  assert.equal(completed.history.filter(entry => entry.displayOperation === check.operation).length, 1);
+  assert.equal((await api(origin, 'display-check', 'POST', { ...check, completed: false }, newCookie)).status, 200);
+  assert.ok(!(await snapshot(alice)).tasks.find(task => task.id === 'parcel').completedAt);
+  const routine = await snapshot(plannerCookie);
+  routine.tasks.push({ id: 'weekly', title: 'Bins', listId: 'family', showOnDisplay: true, due: '2030-12-01', repeat: 'weekly' });
+  assert.equal((await put(plannerCookie, routine)).status, 200);
+  const occurrence = { ...check, id: 'weekly', operation: 'weekly-first', expectedDue: '2030-12-01' };
+  assert.equal((await api(origin, 'display-check', 'POST', occurrence, newCookie)).status, 200);
+  assert.equal((await api(origin, 'display-check', 'POST', { ...occurrence, operation: 'weekly-second' }, newCookie)).status, 200);
+  assert.equal((await api(origin, 'display-check', 'POST', occurrence, newCookie)).status, 200);
+  assert.equal((await snapshot(plannerCookie)).tasks.find(task => task.id === 'weekly').due, '2030-12-08');
+  assert.equal((await api(origin, 'display-check', 'POST', { ...occurrence, completed: false }, newCookie)).status, 200);
+  assert.equal((await api(origin, 'display-check', 'POST', occurrence, newCookie)).status, 200);
+  assert.equal((await snapshot(plannerCookie)).tasks.find(task => task.id === 'weekly').due, '2030-12-01');
+  console.log('Passed manual pairing, single-use claim, automatic template setup, scoped check and undo, private calendar, and operator permission checks.');
   console.log('Passed member sign-in, private list isolation, family sharing, stale writes and reopening across accounts.');
   console.log('Passed two-account OAuth binding, one-time consent, encrypted credentials, refresh, profile isolation and disconnect.');
   console.log('Passed Worker HTTP checks with SQLite for pairing, profile assignment, time-zone schedules, bulk actions, receipts, expiry, and revocation.');

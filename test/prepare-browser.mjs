@@ -37,7 +37,8 @@ export async function testPrepare({ command, evaluate, waitFor, origin, server, 
   assert.equal(display.start_url, '/');
   await until("navigator.serviceWorker.controller !== null", 'scoped Prepare service worker control');
   assert.equal(await evaluate("navigator.serviceWorker.ready.then(r => r.scope)"), origin + '/prepare/');
-  assert.equal(await evaluate("navigator.serviceWorker.getRegistration('/planner').then(r => !!r)"), false);
+  assert.equal(await evaluate("navigator.serviceWorker.getRegistration('/planner').then(r => r?.scope === location.origin + '/prepare/')"), false);
+  assert.equal(await evaluate("caches.match('/planner').then(Boolean)"), false);
 
   // The preceding Planner journey signed in as a member. Use that session to create a private list in Prepare.
   await click('New list');

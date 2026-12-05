@@ -1,0 +1,57 @@
+{
+  "packageId": "home-display/list",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "List",
+  "sizes": [
+    "M",
+    "S",
+    "L",
+    "W",
+    "XL",
+    "F"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none",
+    "fade"
+  ],
+  "capabilities": [
+    "sharedItems",
+    "people"
+  ],
+  "settings": {
+    "style": {
+      "type": "choice",
+      "label": "List style",
+      "options": [
+        "Clean",
+        "Paper",
+        "Checklist bold"
+      ],
+      "default": "Clean"
+    },
+    "sort": {
+      "type": "choice",
+      "label": "Sort items",
+      "options": [
+        "Manual",
+        "Due date",
+        "Assignee"
+      ],
+      "default": "Manual"
+    },
+    "assignees": {
+      "type": "boolean",
+      "label": "Show assignees",
+      "default": true
+    }
+  },
+  "description": "Show open items shared with this display.",
+  "source": "Shared household lists"
+}

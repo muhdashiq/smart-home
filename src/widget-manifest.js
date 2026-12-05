@@ -1,7 +1,7 @@
 export const hostApiVersion = 1;
-const sizes = ['compact', 'wide', 'full'];
+const sizes = ['compact', 'wide', 'full', 'S', 'M', 'L', 'W', 'XL', 'F'];
 const motions = ['none', 'fade', 'slide'];
-const capabilities = ['weather', 'tasks', 'people', 'photos'];
+const capabilities = ['weather', 'tasks', 'people', 'photos', 'events', 'sharedItems'];
 
 function record(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -32,14 +32,20 @@ export function validateManifest(manifest) {
   if (!list(manifest.capabilities, capability => capabilities.includes(capability), 0)) throw new Error('Invalid data capabilities.');
   if (!record(settings) || Object.keys(settings).length > 16) throw new Error('Expected a settings schema.');
   for (const [key, field] of Object.entries(settings)) {
-    if (!/^[a-z][a-zA-Z0-9]{0,39}$/.test(key) || Object.hasOwn(Object.prototype, key) || field?.type !== 'boolean'
-      || typeof field.default !== 'boolean' || typeof field.label !== 'string' || !field.label.trim() || field.label.length > 80) {
-      throw new Error('Invalid boolean setting: ' + key);
+    if (!/^[a-z][a-zA-Z0-9]{0,39}$/.test(key) || Object.hasOwn(Object.prototype, key)
+      || !field || !validField(field) || typeof field.label !== 'string' || !field.label.trim() || field.label.length > 80) {
+      throw new Error('Invalid setting: ' + key);
     }
   }
 }
 
+function validField(field) {
+  if (field.type === 'boolean') return typeof field.default === 'boolean';
+  return field.type === 'choice' && list(field.options, item => typeof item === 'string' && item.length > 0 && item.length <= 80)
+    && field.options.includes(field.default);
+}
+
 export function validWidgetSettings(values, schema) {
   return values === undefined || (record(values) && Object.entries(values).every(([key, value]) =>
-    Object.hasOwn(schema, key) && typeof value === 'boolean'));
+    Object.hasOwn(schema, key) && (schema[key].type === 'boolean' ? typeof value === 'boolean' : schema[key].options.includes(value))));
 }

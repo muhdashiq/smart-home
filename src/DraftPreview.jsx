@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import WidgetView, { WidgetTile } from './WidgetView';
+import FamilyHub from './FamilyHub';
 import TodayBoard from './TodayBoard';
 import { DueBoard, PhotoFrame } from './DisplayExtras';
 import { widgetCatalog } from './widget-catalog';
@@ -15,9 +16,9 @@ const screens = [
   { name: 'Phone', width: 390, height: 844 },
 ];
 
-export function SampleTile({ type }) {
+export function SampleTile({ type, instance }) {
   const spec = widgetCatalog[type];
-  const widget = { type, size: spec.sizes[0], seconds: spec.intervals[0], motion: 'none' };
+  const widget = instance || { type, size: spec.sizes[0], seconds: spec.intervals[0], motion: 'none' };
   return <div className="library-sample"><WidgetTile widget={widget} context={sample} /></div>;
 }
 
@@ -43,9 +44,10 @@ function SampleDisplay({ draft, view, accounts }) {
   const showWeather = sampleView
     ? sampleView.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('weather'))
     : view === 'today' && draft.widgets.some(type => type === 'current' || type === 'forecast');
-  return <main className={'dashboard clean-display' + (draft.large ? ' large-display' : '')}>
+  return <main className={'dashboard clean-display' + (view === 'family' ? ' hub-display' : '') + (draft.large ? ' large-display' : '')}>
     <div className="display-controls" aria-hidden="true"><button type="button" tabIndex={-1} disabled>Full screen</button></div>
     {sampleView && <WidgetView view={sampleView} {...context} />}
+    {view === 'family' && <FamilyHub {...context} />}
     {view === 'today' && <TodayBoard settings={draft} config={{ showSampleEvent: true }} {...context} />}
     {view === 'tasks' && <DueBoard {...context} />}
     {view === 'photos' && <PhotoFrame photo={sample.board.photos[0]} />}

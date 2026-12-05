@@ -1,3 +1,4 @@
+import { boardFits, validPosition } from './board-layout.js';
 import * as registrations from './widget-packages.js';
 import { validateManifest, validWidgetSettings } from './widget-manifest.js';
 
@@ -15,6 +16,15 @@ export function createWidgetCatalog(registrations) {
 }
 
 export const widgetCatalog = createWidgetCatalog(registrations);
+
+export const compatibleModes = {
+  calendar: { Schedule: ['M', 'L', 'W', 'XL', 'F'], Date: ['S', 'M'], Month: ['L', 'XL', 'F'], Week: ['L', 'XL', 'F'] },
+};
+
+export function allowedSizes(widget) {
+  const spec = widgetCatalog[widget.type];
+  return compatibleModes[widget.type]?.[widget.settings?.mode || spec.settings.mode?.default] || spec.sizes;
+}
 
 function instanceId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -41,8 +51,8 @@ export function validCustomViews(views) {
     if (!view || typeof view.id !== 'string' || !/^view-[a-z0-9-]{1,40}$/.test(view.id) || ids.has(view.id)) return false;
     ids.add(view.id);
     return typeof view.name === 'string' && view.name.trim().length > 0 && view.name.length <= 60
-      && ['grid', 'stack'].includes(view.layout) && Array.isArray(view.widgets)
-      && view.widgets.length > 0 && view.widgets.length <= 12 && view.widgets.every(widget => {
+      && ['board', 'grid', 'stack'].includes(view.layout) && Array.isArray(view.widgets)
+      && (view.layout === 'board' || view.widgets.length > 0) && view.widgets.length <= 12 && view.widgets.every(widget => {
         if (typeof widget?.type !== 'string' || !Object.hasOwn(widgetCatalog, widget.type)) return false;
         if (widget.id !== undefined) {
           if (typeof widget.id !== 'string' || !/^w-[a-f0-9]{32}$/.test(widget.id) || instances.has(widget.id)) return false;
@@ -50,9 +60,11 @@ export function validCustomViews(views) {
         }
         if (widget.connectionId !== undefined && (widget.type !== 'todo' || !widget.id || typeof widget.connectionId !== 'string'
           || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(widget.connectionId))) return false;
+        if (!validPosition(widget.position)) return false;
+        if (widget.listId !== undefined && (widget.type !== 'list' || typeof widget.listId !== 'string' || !widget.listId || widget.listId.length > 120)) return false;
         const spec = widgetCatalog[widget.type];
         if (!validWidgetSettings(widget.settings, spec.settings)) return false;
-        return spec.sizes.includes(widget.size) && spec.intervals.includes(widget.seconds) && spec.motions.includes(widget.motion);
-      });
+        return allowedSizes(widget).includes(widget.size) && spec.intervals.includes(widget.seconds) && spec.motions.includes(widget.motion);
+      }) && (view.layout !== 'board' || boardFits(view.widgets));
   });
 }

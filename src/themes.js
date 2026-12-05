@@ -1,6 +1,6 @@
 // Keep foregrounds, secondary labels and accents legible on all three surfaces.
 const dark = [
-  ['Midnight', '#0b1423', '#14233a', '#233a57', '#9de4c4'],
+  ['Midnight', '#111614', '#1e2623', '#303a35', '#ffac87'],
   ['Pine', '#0c1b16', '#182d24', '#294334', '#a9df9f'],
   ['Tidal blue', '#081a24', '#102c3b', '#204554', '#80dbea'],
   ['Amethyst', '#1a1424', '#2b203a', '#443251', '#d9b2ff'],
@@ -26,7 +26,13 @@ function presets(rows, mode, ink, muted, line) {
   }));
 }
 
+const platformThemes = [
+  { id: 'daylight', name: 'Daylight', mode: 'light', canvas: '#e6eae3', surface: '#ffffff', raised: '#eff2ec', ink: '#1b1f1d', muted: '#505952', accent: '#99402b', line: '#cbd2ca' },
+  { id: 'garden', name: 'Garden', mode: 'light', canvas: '#d8e3cf', surface: '#f7f9f3', raised: '#e9efdf', ink: '#19271d', muted: '#455746', accent: '#285930', line: '#c2d0b9' },
+];
 export const themes = [
+  ...platformThemes,
+  { ...platformThemes[0], id: 'auto', name: 'Auto' },
   ...presets(dark, 'dark', '#f4f6fa', '#ced6df', '#87949f'),
   ...presets(light, 'light', '#20262b', '#444e56', '#6b747a'),
 ];

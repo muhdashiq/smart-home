@@ -49,9 +49,13 @@ export default function TaskLists({ state, selected, onSelect, save, busy, prepa
       onSelect(list.id);
     }
   }
-  async function share() {
-    if (window.confirm('Share “' + active.title + '”? Everyone in the household will be able to see and edit its open and completed items.')) {
-      await save('lists', state.lists.map(list => list.id === active.id ? { ...list, visibility: 'family' } : list));
+  async function changeVisibility() {
+    const makeShared = active.visibility === 'personal';
+    const message = makeShared
+      ? 'Share “' + active.title + '”? Everyone in the household will be able to see and edit its items.'
+      : 'Make “' + active.title + '” private? Only you will be able to see its items.';
+    if (window.confirm(message)) {
+      await save('lists', state.lists.map(list => list.id === active.id ? { ...list, visibility: makeShared ? 'family' : 'personal' } : list));
     }
   }
   return <div className={prepare ? 'task-list-controls' : 'edit-form'}>
@@ -63,7 +67,8 @@ export default function TaskLists({ state, selected, onSelect, save, busy, prepa
       </optgroup>)}
     </select></label>
     <div className="form-actions"><button disabled={busy} onClick={() => setCreating(true)}>New list</button>
-      {active?.visibility === 'personal' && <button disabled={busy} onClick={share}>Share with family</button>}</div>
+      {state.member && active?.owner === state.member && <button disabled={busy} onClick={changeVisibility}>
+        {active.visibility === 'personal' ? 'Share with family' : 'Make private'}</button>}</div>
     {creating && <form onSubmit={create} className="form-grid"><label>List name<input name="title" required maxLength="120" autoFocus /></label>
       <label>Who can see this list?<select name="visibility" defaultValue={state.member ? 'personal' : 'family'}>
         {state.member && <option value="personal">Personal · Only me</option>}<option value="family">Family · Everyone in this household</option>

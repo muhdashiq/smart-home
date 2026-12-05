@@ -8,7 +8,8 @@ export function migrateLists(state) {
 export function plannerView(state, member = '') {
   const lists = state.lists.filter(list => list.visibility === 'family' || (member && list.owner === member));
   const visible = new Set(lists.map(list => list.id));
-  return { ...state, member, lists, tasks: state.tasks.filter(task => visible.has(task.listId)) };
+  const events = state.events.filter(event => event.visibility !== 'private' || (member && event.ownerId === member));
+  return { ...state, events, member, lists, tasks: state.tasks.filter(task => visible.has(task.listId)) };
 }
 
 // Combine just the caller's editable projection with the private rows held by the server.
@@ -27,7 +28,7 @@ export function mergeLists(current, candidate, member) {
       || !['personal', 'family'].includes(list.visibility)) return null;
     const old = existing.get(list.id);
     if (old && (!allowed.has(list.id) || list.owner !== old.owner || list.title !== old.title
-      || (old.visibility !== list.visibility && !(old.owner === member && member && list.visibility === 'family')))) return null;
+      || (old.visibility !== list.visibility && !(old.owner === member && member)))) return null;
     if (!old && ((!member && list.visibility === 'personal') || list.owner !== member)) return null;
     ids.add(list.id);
     lists.push({ id: list.id, title: list.title.trim(), owner: list.owner, visibility: list.visibility });
@@ -46,5 +47,26 @@ export function mergeLists(current, candidate, member) {
   lists.push(...current.lists.filter(list => !allowed.has(list.id)));
   tasks.push(...hiddenTasks);
   if (lists.length > 1000 || tasks.length > 1000) return null;
-  return { lists, tasks };
+  const oldEvents = new Map(current.events.map(event => [event.id, event]));
+  const events = current.events.filter(event => event.visibility === 'private' && event.ownerId !== member);
+  const eventIds = new Set(events.map(event => event.id));
+  for (const row of candidate.events) {
+    const old = oldEvents.get(row.id);
+    if (eventIds.has(row.id) || (row.visibility && !['shared', 'private'].includes(row.visibility))) return null;
+    if (old?.ownerId && old.ownerId !== member && row.visibility !== old.visibility) return null;
+    if (row.visibility === 'private' && !member) return null;
+    eventIds.add(row.id);
+    const event = { ...row };
+    delete event.ownerId;
+    if (old?.ownerId || (!old && member) || row.visibility === 'private') event.ownerId = old?.ownerId || member;
+    events.push(event);
+  }
+  if (events.length > 1000) return null;
+  if (member) {
+    if (JSON.stringify(current.people) !== JSON.stringify(candidate.people)) return null;
+    // Members can compose boards inside profiles. Only an operator can manage the device settings.
+    const deviceFields = ({ views, customViews, widgets, ...device }) => device;
+    if (JSON.stringify(current.displays.map(deviceFields)) !== JSON.stringify(candidate.displays.map(deviceFields))) return null;
+  }
+  return { lists, tasks, events };
 }

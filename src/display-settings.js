@@ -3,7 +3,7 @@ import { validCustomViews } from './widget-catalog.js';
 import { defaultTheme, findTheme } from './themes.js';
 
 export const viewOptions = [
-  ['today', 'Today'], ['tasks', 'Tasks due'], ['photos', 'Photo frame'],
+  ['family', 'Family hub'], ['today', 'Today'], ['tasks', 'Tasks due'], ['photos', 'Photo frame'],
 ];
 
 export const widgetOptions = [
@@ -22,7 +22,7 @@ export const defaultScreen = {
   id: 'default',
   name: 'Default display',
   widgets: ['clock', 'current', 'event', 'forecast'],
-  views: ['today'],
+  views: ['family'],
   seconds: 25,
   large: false,
   theme: defaultTheme,
@@ -82,6 +82,8 @@ export function validScreen(screen) {
     && validOptions(screen.views, [...viewOptions, ...(screen.customViews || []).map(view => [view.id, view.name])]) && validOptions(screen.widgets, widgetOptions)
     && rotationOptions.includes(screen.seconds) && typeof screen.large === 'boolean'
     && (screen.theme === undefined || findTheme(screen.theme))
+    && (screen.touch === undefined || ['full', 'view', 'off'].includes(screen.touch))
+    && (screen.burnIn === undefined || typeof screen.burnIn === 'boolean')
     && validLocation(screen.location) && validTimeZone(screen.timeZone)
     && (screen.keepAwake === undefined || typeof screen.keepAwake === 'boolean')
     && (screen.clockFormat === undefined || clockFormats.includes(screen.clockFormat))

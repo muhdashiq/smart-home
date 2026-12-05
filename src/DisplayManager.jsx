@@ -1,4 +1,5 @@
 import { wallTime } from './date-time';
+import { MiniBoard } from './Companion';
 import ThemePicker from './ThemePicker';
 import React, { useEffect, useState } from 'react';
 import { defaultScreen, defaultSleep, displayPath, rotationOptions, validSleep, viewOptions, widgetOptions } from './display-settings';
@@ -93,7 +94,7 @@ function nextId(name, displays) {
   return id;
 }
 
-function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) {
+function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, lists, member }) {
   const [draft, setDraft] = useState(() => display ? upgradeDisplayInstances(display) : { ...defaultScreen, id: '', name: '' });
   const [validation, setValidation] = useState('');
   const [invalidView, setInvalidView] = useState(null);
@@ -146,9 +147,9 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) 
       </div>
     </div>
     {validation && <p className="planner-message" role="status">{validation}</p>}
-    <ViewBuilder draft={draft} onChange={setDraft} invalidView={invalidView}
+    <ViewBuilder lists={lists} draft={draft} onChange={setDraft} invalidView={invalidView}
       todayOptions={<OptionList label="Today widgets" options={widgetOptions} selected={draft.widgets} onChange={value => update('widgets', value)} />} />
-    <details className="profile-settings"><summary>Profile settings</summary>
+    {!member && <details className="profile-settings"><summary>Profile settings</summary>
     <div className="form-grid">
       <label>Clock time zone<input value={draft.timeZone || ''} maxLength={80} placeholder="Household default"
         onChange={(event) => update('timeZone', event.target.value)} /></label>
@@ -165,6 +166,11 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) 
     <label className="check-label"><input type="checkbox" checked={Boolean(draft.keepAwake)}
       onChange={(event) => update('keepAwake', event.target.checked)} /> Keep screen awake when supported</label>
     <ThemePicker label="Display appearance" value={draft.theme} onChange={value => update('theme', value)} />
+    <label>Tablet touch<select value={draft.touch || 'full'} onChange={e => update('touch',e.target.value)}>
+      <option value="full">Full</option><option value="view">View only</option><option value="off">Off</option>
+    </select></label>
+    <label className="check-label"><input type="checkbox" checked={draft.burnIn !== false}
+      onChange={e => update('burnIn',e.target.checked)} /> Burn-in protection</label>
     <LocationPicker location={draft.location} onChange={(value) => update('location', value)} />
     <fieldset className="screen-checks sleep-settings">
       <legend>Sleep mode</legend>
@@ -184,13 +190,14 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) 
         <SleepClock settings={sleep} time={draft.clockFormat === '24' ? '22:30' : '10:30 PM'} />
       </div>
     </fieldset>
-    </details>
+    </details>}
   </form>;
 }
 
-export default function DisplayManager({ displays, editing, setEditing, busy, onSave, onRemove }) {
+export default function DisplayManager({ displays, editing, setEditing, busy, onSave, onRemove, lists = [], member }) {
   const [devices, setDevices] = useState([]);
   useEffect(() => {
+    if (member) return;
     let active = true;
     function loadDevices() {
       householdRequest('devices').then((account) => {
@@ -203,21 +210,22 @@ export default function DisplayManager({ displays, editing, setEditing, busy, on
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [member]);
   const assignedTo = (id) => devices.filter(({ profileId }) => profileId === id);
 
   return <>
-    <p className="planner-muted">Manage reusable display profiles here. Assign profiles to paired TVs and iPads under Account.</p>
-    {editing && <DisplayEditor key={editing.id || 'new'} display={editing.id ? editing : null} displays={displays} assigned={assignedTo(editing.id)}
+
+    {editing && <DisplayEditor lists={lists} member={member} key={editing.id || 'new'} display={editing.id ? editing : null} displays={displays} assigned={assignedTo(editing.id)}
       busy={busy} onCancel={() => setEditing(null)} onSave={async (display) => {
         if (await onSave(display)) setEditing(null);
       }} />}
-    <ul className="record-list managed-displays">
+    {!editing && <ul className="record-list managed-displays">
       {displays.map((display) => {
         const assigned = assignedTo(display.id);
         const hasSleep = display.sleep?.enabled;
         return <li key={display.id}>
-        <div className="record">
+        <div className="record profile-card">
+          <MiniBoard profile={display} />
           <div>
             <h3>{display.name}</h3>
             <p>{display.views.map((id) => display.customViews?.find(view => view.id === id)?.name || viewOptions.find(([key]) => key === id)?.[1]).join(' · ')}</p>
@@ -230,13 +238,13 @@ export default function DisplayManager({ displays, editing, setEditing, busy, on
             <a href={displayPath(display.id) + (display.id === defaultScreen.id ? '?' : '&') + 'preview=1'} target="_blank" rel="noopener noreferrer">Preview display</a>
             <button type="button" disabled={busy} onClick={() => setEditing(display)}>Edit display</button>
             {display.id !== defaultScreen.id && <button type="button" disabled={busy || assigned.length > 0}
-              title={assigned.length > 0 ? 'Reassign these devices in Account before removing the profile.' : undefined} onClick={() => {
+              title={assigned.length > 0 ? 'Reassign these devices in Displays before removing the profile.' : undefined} onClick={() => {
               if (window.confirm('Remove “' + display.name + '”? Its display link will stop working.')) onRemove(display);
             }}>Remove</button>}
           </div>
         </div>
         </li>;
       })}
-    </ul>
+    </ul>}
   </>;
 }

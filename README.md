@@ -1,10 +1,10 @@
 # Home Display
 
-A React and Vite prototype for a shared iPad and Samsung TV browser. It shows the household clock, current weather, the next four forecast hours, a three-day outlook, and the next configured family event.
+Home Display has two web experiences. The display at `/` shows shared household boards on a TV or iPad. Companion at `/planner` pairs screens, manages content, and edits boards from a phone or desktop. The dedicated Prepare task and shopping app remains available at `/prepare/`.
 
 ## Try it on the TVs and iPad
 
-Use Node.js 22.12+ and pnpm.
+Use Node.js 24 and pnpm.
 
 ```sh
 pnpm install
@@ -16,22 +16,11 @@ Open [http://mac-mini.local](http://mac-mini.local) in the Samsung Internet app 
 
 Select **Full screen** at the top right of the dashboard to hide the browser controls, and **Exit full screen** to bring them back. If the button is unavailable, check for a full-screen option in the TV browser. On the iPad, use Safari’s **Add to Home Screen** and **Open as Web App** when available. For a permanently hosted web app, serve the build over HTTPS.
 
-## Set the location and event
+## Set the location and calendar
 
-- **Weather:** Set a weather city for a screen from **Planner → Displays**. The household fallback is Bengaluru, configured in [public/household.json](public/household.json). Each screen caches its most recent Open-Meteo forecast.
-- **Clock:** Set a screen’s IANA time zone in **Planner → Displays** or leave it blank to use the household time zone. The initial household setting is Asia/Kolkata.
-- **Next event:** Add future events to `events` in [public/household.json](public/household.json), using an ISO date and time with its UTC offset. The display chooses the earliest upcoming event. Set `showSampleEvent` to `false` for an empty state after the last event passes.
+Choose **Displays → Board layouts → Edit display** in Companion to set the weather city, clock time zone and format. A layout without its own settings uses the household defaults in `public/household.json`.
 
-```json
-{
-  "title": "School pickup",
-  "startAt": "2027-01-15T16:30:00+05:30",
-  "person": "Parent",
-  "location": "School gate"
-}
-```
-
-Rebuild after editing the shared configuration. To see the forecast layout without an internet connection, open the URL with `?demo=1` for labeled sample weather.
+Choose **Add event** on Companion Home, enter its name and start time, select its audience, and save. Display-enabled events appear in the Family hub schedule. Members can keep an event private. Existing households manage events in Companion after their first import.
 
 ## Shared household planner
 
@@ -43,7 +32,7 @@ To install Prepare on your phone, open `/prepare/` directly in Safari or Chrome 
 
 Open **/planner** on your phone or iPad, using the same host address as your display. On the Mac running the preview, open `.home-display/planner-code.txt` or run `cat .home-display/planner-code.txt` from this folder. Enter that code once per editing browser. Use **Lock Planner** when handing an editing device to someone else.
 
-Start in **Family**, add household members, then choose **Using Planner as** when recording completions. The planner supports:
+Start in **Household → People**, add household members, then choose **Using Planner as** when recording completions. The planner supports:
 
 - Calendar events with an owner, location, and a shared-screen toggle.
 - Tasks with daily, weekday, weekly, or monthly recurrence and per-occurrence completion history.
@@ -53,37 +42,40 @@ Start in **Family**, add household members, then choose **Using Planner as** whe
 
 ### Personal and family task lists
 
-On your phone, open **Planner → Tasks → New list** to create a family checklist. Existing tasks appear under **Family tasks** with their original dates, assignments and completion history.
+On your phone, open **Companion → Content → Tasks → New list** to create a family checklist. Existing tasks appear under **Family tasks** with their original dates, assignments and completion history.
 
-For personal lists, first unlock Planner with the household code, choose your name under **Using Planner as**, then open **Tasks → Member sign-in for personal lists → Create my member code**. Save the code in your password manager. Each family profile can enroll once. On another phone, use **Member sign-in for personal lists** on the lock screen and enter that code. Use **Lock Planner** before handing your phone to someone else.
+For personal lists, first unlock Planner with the household code, choose your name under **Using Planner as**, then open **Content → Tasks → Task identity → Member sign-in for personal lists → Create my member code**. Save the code in your password manager. Each family profile can enroll once. On another phone, use **Member sign-in for personal lists** on the lock screen and enter that code. Use **Lock Planner** before handing your phone to someone else.
 
 When signed in as a member, new lists default to **Personal**. Choose **Family** when creating a list, or open a personal list and use **Share with family** later. Sharing includes completed items. Family members can check items off and reopen them under **Completed**. For a repeating task, reopen the latest completed occurrence to restore its due date.
 
-## Manage the TVs and iPad from Planner
+## Pair a display
 
-Unlock [Planner](https://home.ashiq.app/planner) and open **Account → Display devices** to manage access for TVs and iPads. Open [Home Display](https://home.ashiq.app) on the device to show its QR code. On your phone, tap **Add device**, scan the code, match the device ID, name it, and tap **Approve device**. You can also scan the QR code with your phone’s Camera app to open the approval screen. The device opens the dashboard automatically once approved.
+1. Open `/` on the TV or iPad and `/planner` on your phone using the same host. Unlock Companion with the household operator code.
+2. Choose **Scan** on Home or Displays. Scan the QR or choose **Enter pairing code** and type the six characters shown on the display. Your phone camera can also open the QR link directly.
+3. Enter the display name and room. Choose a new board and theme or reuse an existing layout. Select **Approve device**. Codes expire after ten minutes and each setup can be approved once.
 
-Use **Remove** next to a device to revoke its paired access. On its next sync, the display returns to the pairing screen. Devices paired before this feature need to pair again once to appear in the account list.
+For iPad use over a local HTTP connection, enter the pairing code if the browser cannot open its camera. A production build served over HTTPS or localhost supports the offline kiosk shell.
 
-Open **Planner → Displays** to create display profiles such as **Kitchen TV**, **Dining TV**, or **Common iPad**. In **Account → Display devices**, select one or more devices and choose **Assign profile**. Paired devices adopt their bookmarked profile on their first sync and keep the same link when you reassign them from Planner. Reassign a device before deleting its current profile.
+## Use Companion
 
-In each display’s settings, choose and order its views and widgets, set the rotation interval, enable larger text, or choose a weather city and clock time zone. Open displays pick up edits within about eight seconds. A screen keeps its last synced dashboard data when the connection drops and refreshes automatically when it returns. Cached photos depend on browser storage capacity. Open every device on the same server URL to share the same household data.
+- **Home** shows your household summary and quick actions. **Add to list** and **Add event** open the corresponding editor. Operators can send a timed night-mode command to a paired display.
+- **Displays** contains board layouts and devices. Choose **Board layouts → Edit display** to manage board rotation, widgets, brightness in sleep mode, touch input, city and time zone. A layout can be assigned to several devices. Open **Devices** to inspect a device, preview its assigned board, change its room, send commands or remove pairing.
+- **Content** contains the calendar, task lists, shopping, trips and photos. Private events and lists belong to the signed-in member. Share an event or task to make it eligible to appear on a board. **Prepare** provides the existing focused task and shopping workflow.
+- **Household** contains people and account settings. Use the household operator code to manage devices and enroll members. Members use their own codes for private content and can edit boards inside existing profiles.
 
-Each profile can run **Sleep mode** daily using its clock time zone. Set a sleep time, wake time, clock color, and dimness. During the scheduled hours, the display shows a clock on black and pauses rotation. Use **Keep screen awake when supported** to request a wake lock while the dashboard is visible. Sleep mode dims the dashboard itself. The device still controls its physical backlight and power.
+**Family hub** shows a local clock, world clocks, weather, date, schedule and shared checklist. In portrait it shows the calendar in a stacked layout. The display can rotate through boards, or you can change boards with the arrow keys or a swipe. The iPad Full touch setting enables list checks with a five-second undo. View only allows navigation and expansion. Off ignores touch gestures. Scheduled night mode shows a dim clock. Keep screen awake requests browser wake lock where supported.
 
-In **Account**, check each device’s connection, current profile, last reported view, and build. Set a room to filter devices, then select any visible devices to send a temporary sleep or wake override, pin a view, send a message, or reload the dashboard. Each selected device reports its own action status. A disconnected device receives a pending action only if it reconnects before the action expires.
+The hosted Worker sends change notifications over WebSocket. The local server uses server-sent events. The display fetches the latest authorized snapshot after a notification and also refreshes periodically. A production kiosk caches its last board and public app assets for offline use. Browser storage and device power settings affect offline availability.
 
-Open dashboards check for a new production build every minute and when they reconnect or regain focus. A new build reloads the current display link automatically. Refresh each dashboard once when first installing a build with this feature. Planner tabs stay open for editing.
+## Local household storage
 
-The first launch imports events from `public/household.json`. After that, edit the shared calendar in Planner. Default weather location and time zone still come from that configuration file.
+After upgrading, sign in to Companion once more. Existing hosted display credentials continue to work. Local screens pair on first use.
 
-Planner data persists in `.home-display/household-data.json` on the Mac. Keep the preview private to your trusted home network. Anyone who can reach its address can see items shared to the display, and the planner code controls editing. This prototype uses the running Mac for sync.
+The server creates its operator code in `.home-display/planner-code.txt`. It imports an existing `.home-display/household-data.json` once into `.home-display/platform.sqlite`. Further edits go to SQLite. Member codes and existing provider credentials use their original local databases. Back up the entire `.home-display/` directory while the server is stopped. When using a trusted reverse proxy that terminates TLS, set `HOME_DISPLAY_ORIGIN` to the public HTTPS origin so sign-in and pairing validate that origin. Use `HOME_DISPLAY_DATA_DIR` to select a different folder for isolated testing.
 
 ## Appearance
 
-Open **Planner appearance** to choose a palette for this browser. Under **Displays**, edit a profile, open **Display appearance**, pick a swatch, and choose **Save display** to apply it to devices using that profile.
-
-The picker includes eight dark and eight light palettes. Each assigns colors to the page background, cards, raised surfaces, primary and secondary text, borders, and accents. The palette tests check text and accent colors against all three surfaces at a minimum contrast of 4.5:1. The design follows [IBM Carbon’s role-based color guidance](https://www.carbondesignsystem.com/building-blocks/foundations/color/overview) and [WCAG text contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
+Companion and each display have independent appearance settings. Daylight, Midnight and Garden supply colors to the board and its widgets. Auto uses the display location and approximate solar elevation. Older saved palettes remain selectable. Choose a theme under **Display appearance** and save the layout to apply it to assigned devices.
 
 ## Releases
 
@@ -95,6 +87,6 @@ The workflow reads `CLOUDFLARE_ACCOUNT_ID` from a GitHub Actions repository vari
 
 ### Custom views and widgets
 
-In **Planner → Displays**, edit a profile and select **Add view**. Open **Add widget**, search by name or purpose, inspect the sample and add it to your view. Expand a widget row to change its size, source or timing. **Preview draft** shows sample content at your chosen screen size and identifies the first widget that extends below it. Save the profile to update assigned displays. See the [widget platform guide](docs/widget-platform.md) for contribution and connection setup.
+In **Companion → Displays → Board layouts**, edit a profile and select **Add board**. Open **Add widget**, search by name or purpose, inspect the sample and add it to your view. Expand a widget row to change its size, source or timing. **Preview draft** shows sample content at your chosen screen size and identifies the first widget that extends below it. Save the profile to update assigned displays. See the [widget platform guide](docs/widget-platform.md) for contribution and connection setup.
 
-Connect Todoist accounts in **Planner → Account**, then choose **Task account** independently on each to-do widget. See [Todoist setup and account selection](docs/widget-platform.md#connecting-todoist-to-a-to-do-widget) for the OAuth callback and required server secrets.
+Connect Todoist accounts in **Companion → Household → Account**, then choose **Task account** independently on each to-do widget. See [Todoist setup and account selection](docs/widget-platform.md#connecting-todoist-to-a-to-do-widget) for the OAuth callback and required server secrets.

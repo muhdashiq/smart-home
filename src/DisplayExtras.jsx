@@ -1,11 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { householdDate, householdRequest, readStorage, saveStorage } from './household';
 
+import { subscribeChanges } from './live-changes';
+import { flushChecks } from './display-check-queue';
+
 const cacheKey = 'home-display-cached-board';
+const offlineLifetime = 72 * 60 * 60 * 1000;
+const cacheHeartbeat = 60000;
+
+function cacheIsCurrent(snapshot) {
+  return Date.now() - (snapshot?.verifiedAt || snapshot?.syncedAt || 0) < offlineLifetime;
+}
 
 function readBoard(screenId) {
   const cached = readStorage(cacheKey);
-  return cached?.screenId === screenId && cached.board?.screen ? cached : null;
+  return cached?.screenId === screenId && cached.board?.screen && cacheIsCurrent(cached) ? cached : null;
 }
 
 function cacheBoard(snapshot) {
@@ -18,19 +27,21 @@ function cacheBoard(snapshot) {
   }
 }
 
-export function useDisplayBoard(screenId, report, preview = false) {
+export function useDisplayBoard(screenId, report, preview = false, previewDevice = '') {
   const [snapshot, setSnapshot] = useState(() => preview ? null : readBoard(screenId));
   const current = useRef(snapshot);
-  const [stale, setStale] = useState(false);
+  const [stale, setStale] = useState(() => !navigator.onLine);
   const [locked, setLocked] = useState(false);
   const revision = useRef(-1);
 
   useEffect(() => {
     let active = true;
     let busy = false;
+    let again = false;
     let legacy = preview;
+    let unsubscribe;
     async function refresh() {
-      if (busy) return;
+      if (busy) { again = true; return; }
       busy = true;
       const query = 'display?screen=' + encodeURIComponent(screenId) + '&since=' + revision.current;
       try {
@@ -46,26 +57,38 @@ export function useDisplayBoard(screenId, report, preview = false) {
             legacy = true;
           }
         }
-        if (legacy) result = await householdRequest(query);
+        if (legacy) {
+          result = preview && previewDevice
+            ? await householdRequest('display-preview?device=' + encodeURIComponent(previewDevice))
+            : await householdRequest(query);
+        }
         if (!active) return;
-        const { actions = [], photoOverride = false, ...board } = result;
+        const { actions = [], photoOverride = false, canCheck = false, deviceId = '', transport, ...board } = result;
         const previous = current.current;
         if (!result.unchanged) {
           revision.current = result.revision;
         }
-        if (!result.unchanged || (previous && JSON.stringify(actions) !== JSON.stringify(previous.actions || []))) {
-          const next = result.unchanged ? { ...previous, actions, photoOverride }
-            : { screenId, board, actions, photoOverride, syncedAt: Date.now() };
+        const authorizationChanged = previous && (canCheck !== previous.canCheck || deviceId !== previous.deviceId);
+        const heartbeatDue = previous && Date.now() - (previous.verifiedAt || 0) > cacheHeartbeat;
+        const actionsChanged = previous && JSON.stringify(actions) !== JSON.stringify(previous.actions || []);
+        if (!result.unchanged || authorizationChanged || heartbeatDue || actionsChanged) {
+          const next = result.unchanged ? { ...previous, actions, photoOverride, canCheck, deviceId }
+            : { screenId, board, actions, photoOverride, canCheck, deviceId, syncedAt: Date.now() };
+          next.verifiedAt = Date.now();
           current.current = next;
           setSnapshot(next);
           if (next.board.screen && !preview) cacheBoard(next);
           else if (!preview) clearCache();
         }
+        if (transport && !unsubscribe) unsubscribe = subscribeChanges(transport, refresh);
         setLocked(false);
         setStale(false);
+        if (!preview && canCheck && await flushChecks(deviceId, current.current?.board?.screen?.id)) again = true;
       } catch (error) {
         if (!active) return;
-        if (error.status === 401) {
+        if (error.status === 401 || (preview && [403,404].includes(error.status))) {
+          unsubscribe?.();
+          unsubscribe = null;
           revision.current = -1;
           current.current = null;
           setSnapshot(null);
@@ -74,9 +97,16 @@ export function useDisplayBoard(screenId, report, preview = false) {
           setStale(false);
           return;
         }
+        if (current.current && !cacheIsCurrent(current.current)) {
+          revision.current = -1;
+          current.current = null;
+          setSnapshot(null);
+          if (!preview) clearCache();
+        }
         setStale(true);
       } finally {
         busy = false;
+        if (active && again) { again = false; refresh(); }
       }
     }
 
@@ -89,6 +119,7 @@ export function useDisplayBoard(screenId, report, preview = false) {
     }
 
     refresh();
+    window.addEventListener('home-display-refresh', refresh);
     const timer = window.setInterval(refresh, 8000);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
@@ -98,14 +129,16 @@ export function useDisplayBoard(screenId, report, preview = false) {
     }
     return () => {
       active = false;
+      unsubscribe?.();
+      window.removeEventListener('home-display-refresh', refresh);
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, [screenId, report, preview]);
+  }, [screenId, report, preview, previewDevice]);
 
-  return { board: snapshot?.board, actions: snapshot?.actions, syncedAt: snapshot?.syncedAt, stale, locked };
+  return { board: snapshot?.board, actions: snapshot?.actions, canCheck: snapshot?.canCheck, deviceId: snapshot?.deviceId, syncedAt: snapshot?.syncedAt, stale, locked };
 }
 
 export function useScreenSlide(settings, photoCount, paused) {
@@ -125,7 +158,9 @@ export function useScreenSlide(settings, photoCount, paused) {
     return () => window.clearInterval(timer);
   }, [paused, views, settings.seconds, slides.length]);
 
-  return slides[position % slides.length];
+  const move = React.useCallback(step => setPosition(index => (index + step + slides.length) % slides.length), [slides.length]);
+  return { ...slides[position % slides.length], move };
+
 }
 
 export function DueBoard({ board, now, timeZone }) {
