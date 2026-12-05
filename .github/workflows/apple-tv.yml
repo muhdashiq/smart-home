@@ -5,8 +5,10 @@ on:
     paths:
       - 'native/AppleTV/**'
       - 'src/widgets/clock/**'
+      - 'src/board-layout.js'
+      - 'src/widget-catalog.js'
       - 'test/apple-tv-*'
-      - 'test/simulator-household.mjs'
+      - 'test/simulator-*.mjs'
       - 'server/platform.js'
       - 'server/display-deltas.js'
       - 'server/household-state.js'
@@ -51,5 +53,5 @@ jobs:
           -scheme HomeDisplayTV -configuration Debug
           -destination 'generic/platform=tvOS Simulator'
           CODE_SIGNING_ALLOWED=NO build
-      - name: Pair, change the clock, relaunch and remove on a booted Apple TV
+      - name: Pair and edit on phone Companion, verify the clock on a booted Apple TV
         run: bash native/AppleTV/simulator-journey.sh

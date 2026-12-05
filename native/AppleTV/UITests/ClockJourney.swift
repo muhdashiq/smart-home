@@ -28,6 +28,22 @@ final class ClockJourney: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
+    private func phoneAction(_ name: String, body: [String: String] = [:]) async throws -> Date {
+        var request = URLRequest(url: origin.appendingPathComponent("__fixture/phone/" + name))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 90
+        request.setValue(origin.absoluteString, forHTTPHeaderField: "Origin")
+        request.setValue("ClockJourney", forHTTPHeaderField: "X-Simulator-Fixture")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await session.data(for: request)
+        let http = try XCTUnwrap(response as? HTTPURLResponse)
+        XCTAssertEqual(http.statusCode, 200, "Phone UI action failed: " + name)
+        struct Action: Decodable { let startedAt: Double }
+        let event = try JSONDecoder().decode(Action.self, from: data)
+        return Date(timeIntervalSince1970: event.startedAt / 1000)
+    }
+
     private func editBoard(profileID: String, change: (inout [[String: Any]]) throws -> Void) async throws {
         var planner = try await api("planner")
         var profiles = try XCTUnwrap(planner["displays"] as? [[String: Any]])
@@ -51,42 +67,37 @@ final class ClockJourney: XCTestCase {
         let original = pairingCode.label.replacingOccurrences(of: " ", with: "")
         XCTAssertNotNil(original.range(of: #"^[A-Z2-9]{6}$"#, options: .regularExpression))
 
-        _ = try await api("unlock", method: "POST", body: ["code": "SIMULATOR-HOUSEHOLD-ONLY"])
-        let challenge = try await api("pair-lookup", method: "POST", body: ["shortCode": original])
-        let challengeID = try XCTUnwrap(challenge["id"] as? String)
-        _ = try await api("pair-approve", method: "POST",
-                          body: ["id": challengeID, "name": "CI Apple TV", "template": "ambient"])
+        let pairingStarted = try await phoneAction("pair", body: ["code": original])
 
         let clock = app.staticTexts["digitalClock"]
         XCTAssertTrue(clock.waitForExistence(timeout: 30))
+        print(String(format: "Phone Find display tap to first simulator Clock observation: %.3f s", Date().timeIntervalSince(pairingStarted)))
         XCTAssertEqual(clock.label.filter { $0 == ":" }.count, 1, "New clock should show hours and minutes")
 
+        _ = try await api("unlock", method: "POST", body: ["code": "SIMULATOR-HOUSEHOLD-ONLY"])
         let records = try await api("devices")
         let devices = try XCTUnwrap(records["devices"] as? [[String: Any]])
         XCTAssertEqual(devices.count, 1)
         let device = try XCTUnwrap(devices.first)
         let deviceID = try XCTUnwrap(device["id"] as? String)
         let profileID = try XCTUnwrap(device["profileId"] as? String)
-        var fullscreen: [String: Any] = [:]
-        try await editBoard(profileID: profileID) { widgets in
-            XCTAssertEqual(widgets.first?["type"] as? String, "clock")
-            var settings = try XCTUnwrap(widgets.first?["settings"] as? [String: Any])
-            settings["showSeconds"] = true
-            widgets[0]["settings"] = settings
-            fullscreen = widgets[0]
-        }
+        let editStarted = try await phoneAction("seconds")
 
         let withSeconds = NSPredicate { _, _ in clock.exists && clock.label.filter { $0 == ":" }.count == 2 }
         let updated = XCTNSPredicateExpectation(predicate: withSeconds, object: clock)
         await fulfillment(of: [updated], timeout: 30)
+        print(String(format: "Phone Done tap to visible seconds on the simulator: %.3f s", Date().timeIntervalSince(editStarted)))
         let firstLabel = clock.label
         let ticking = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             clock.exists && clock.label != firstLabel && clock.label.filter { $0 == ":" }.count == 2
         }, object: clock)
         await fulfillment(of: [ticking], timeout: 8)
 
+        var fullscreen: [String: Any] = [:]
         try await editBoard(profileID: profileID) { widgets in
+            fullscreen = try XCTUnwrap(widgets.first)
             var settings = try XCTUnwrap(widgets[0]["settings"] as? [String: Any])
+            XCTAssertEqual(settings["showSeconds"] as? Bool, true)
             settings["mode"] = "Analog"
             widgets[0]["settings"] = settings
             widgets[0]["size"] = "M"

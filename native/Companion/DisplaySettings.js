@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { renameDisplay, watchOperatorUpdates } from './operator-updates.mjs';
 import { Action, Field, s } from './ui';
 
 // Foundation colors from the display theme palette.
@@ -10,7 +11,7 @@ const themes = {
 };
 
 function EditDisplay({ client, household, display, refresh, back }) {
-  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(null);
   const [name, setName] = useState(display.display_name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -20,24 +21,25 @@ function EditDisplay({ client, household, display, refresh, back }) {
     setBusy(true);
     setError('');
     try {
-      const response = await client.rpc('set_display_settings', {
+      const edit = draft ? draft.save(household, label) : {
         target_household: household, device_id: display.device_id, display_name: label,
         theme_override: override, expected_revision: display.settings_revision,
-      });
+      };
+      const response = await client.rpc('set_display_settings', edit);
       if (response.error) throw response.error;
       await refresh();
-      setRenaming(false);
+      setDraft(null);
     } catch (e) {
       setError(e.code === '40001' ? 'This display changed. Reload its settings and try again.' : e.message);
     } finally { setBusy(false); }
   }
   return <>
     <Text accessibilityRole="header" style={s.heading}>{display.display_name}</Text>
-    {renaming ? <>
+    {draft ? <>
       <Field label="Display name" maxLength={60} value={name} onChangeText={setName} />
       <Action title="Save name" disabled={busy || !name.trim()}
         onPress={() => save(name.trim(), inherited ? null : display.theme)} />
-      <Action secondary title="Cancel" disabled={busy} onPress={() => setRenaming(false)} />
+      <Action secondary title="Cancel" disabled={busy} onPress={() => setDraft(null)} />
     </> : <>
       <Text style={s.detail}>Theme · {current.label} · {inherited ? 'From household' : 'Set here'}</Text>
       {Object.entries(themes).map(([id, theme]) => {
@@ -51,11 +53,11 @@ function EditDisplay({ client, household, display, refresh, back }) {
       <Action secondary title={'Use household theme · ' + themes[display.household_theme].label}
         disabled={busy || inherited} onPress={() => save(display.display_name, null)} />
       <Action secondary title="Rename display" disabled={busy}
-        onPress={() => { setName(display.display_name); setRenaming(true); }} />
+        onPress={() => { const next = renameDisplay(display); setName(next.name); setDraft(next); }} />
     </>}
     {!!error && <><Text accessibilityRole="alert" style={s.detail}>{error}</Text>
       <Action secondary title="Reload display settings" onPress={async () => {
-        try { await refresh(); setError(''); } catch (e) { setError(e.message); }
+        try { await refresh(); setDraft(null); setError(''); } catch (e) { setError(e.message); }
       }} /></>}
     <Action secondary title="All displays" disabled={busy} onPress={back} />
   </>;
@@ -66,25 +68,42 @@ export function DisplaySettings({ client, household }) {
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  async function read() {
-    const permission = await client.rpc('my_role', { target: household });
-    if (permission.error) throw permission.error;
-    if (!['owner', 'admin'].includes(permission.data)) return { canEdit: false, displays: [] };
-    const rows = await client.rpc('list_display_settings', { target_household: household });
-    if (rows.error) throw rows.error;
-    return { canEdit: true, displays: rows.data };
-  }
+  const request = useRef(0);
+  const refresh = useCallback(async () => {
+    const id = ++request.current;
+    try {
+      const permission = await client.rpc('my_role', { target: household });
+      if (permission.error) throw permission.error;
+      const canEdit = ['owner', 'admin'].includes(permission.data);
+      let displays = [];
+      if (canEdit) {
+        const rows = await client.rpc('list_display_settings', { target_household: household });
+        if (rows.error) throw rows.error;
+        displays = rows.data;
+      }
+      if (id === request.current) {
+        setResult({ canEdit, displays });
+        setError('');
+      }
+    } catch (e) {
+      if (id === request.current) {
+        setResult(null);
+        setError(e.message);
+      }
+      throw e;
+    }
+  }, [client, household]);
   useEffect(() => {
-    let active = true;
-    read().then((response) => { if (active) { setResult(response); setError(''); } },
-      (e) => { if (active) { setResult(null); setError(e.message); } });
-    return () => { active = false; };
-  }, [client, household, attempt]);
-  async function refresh() {
-    const response = await read();
-    setResult(response);
-    setError('');
-  }
+    void refresh().catch(() => {});
+    return () => { request.current += 1; };
+  }, [refresh, attempt]);
+
+  const canEdit = result?.canEdit === true;
+  useEffect(() => {
+    if (!canEdit) return;
+    const stop = watchOperatorUpdates(client, household, () => { void refresh().catch(() => {}); });
+    return () => { void stop(); };
+  }, [client, household, canEdit, refresh]);
   if (error) return <><Text accessibilityRole="alert" style={s.detail}>{error}</Text>
     <Action secondary title="Retry display settings" onPress={() => setAttempt((n) => n + 1)} /></>;
   if (!result) return <ActivityIndicator accessibilityLabel="Loading display settings" />;

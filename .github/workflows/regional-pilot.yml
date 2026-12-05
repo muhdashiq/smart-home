@@ -67,7 +67,7 @@ jobs:
         with:
           version: 2.75.0
       - name: Start disposable Auth, API gateway, PostgREST and database
-        run: supabase start -x realtime,storage-api,imgproxy,edge-runtime,studio,postgres-meta,logflare,vector,supavisor
+        run: supabase start -x storage-api,imgproxy,edge-runtime,studio,postgres-meta,logflare,vector,supavisor
       - name: Initialize regional placement and verify built-in layouts
         run: |
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f tests/layouts.sql
@@ -84,6 +84,17 @@ jobs:
           export SUPABASE_ANON_KEY="$(jq -er '.ANON_KEY' <<< "$keys")"
           export SUPABASE_SERVICE_ROLE_KEY="$(jq -er '.SERVICE_ROLE_KEY' <<< "$keys")"
           node tests/display-api.mjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Verify private operator broadcasts and reconnect against Realtime
+        run: |
+          client_version=$(node -e "const fs=require('node:fs'); const lock=fs.readFileSync('../../native/Companion/pnpm-lock.yaml','utf8'); console.log(lock.match(/'@supabase\/supabase-js@(\d+\.\d+\.\d+)':/)[1])")
+          npm install --silent --ignore-scripts --no-package-lock --prefix "$RUNNER_TEMP/operator-client" "@supabase/supabase-js@$client_version"
+          keys="$(supabase status -o json)"
+          export SUPABASE_ANON_KEY="$(jq -er '.ANON_KEY' <<< "$keys")"
+          export SUPABASE_SERVICE_ROLE_KEY="$(jq -er '.SERVICE_ROLE_KEY' <<< "$keys")"
+          NODE_PATH="$RUNNER_TEMP/operator-client/node_modules" node tests/private-channel.mjs
       - if: always()
         run: supabase stop --no-backup
 
@@ -109,6 +120,6 @@ jobs:
           cache: pnpm
           cache-dependency-path: native/Companion/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: node --test secure-session.test.mjs
+      - run: node --test secure-session.test.mjs operator-updates.test.mjs
       - name: Export iOS and Android bundles
         run: pnpm exec expo export --platform ios --platform android --max-workers 2

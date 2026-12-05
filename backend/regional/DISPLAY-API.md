@@ -17,3 +17,11 @@ Service-role credentials belong only on the regional gateway or disposable CI ho
 ## Tests
 
 `tests/display-pairing.sql` runs after `tests/access.sql` on the isolated EU and US database fixtures. It exercises concurrent-safe claim semantics, roles, foreign households, expiry, retries, privacy, manual-code throttling and revocation. `tests/display-api.mjs` uses disposable Supabase Auth and PostgREST at loopback, signs in a synthetic owner, pairs a display, edits its Clock and verifies revocation through HTTP.
+
+## Regional management updates
+
+Migration 005 uses a private Supabase Broadcast channel per household. Signed-in owners and admins can receive monotonically increasing invalidation revisions. A display change, board edit, membership change or household theme change signals the channel. The phone re-reads its current role and display settings after subscribing, reconnecting or receiving an event. It discards superseded reads. An in-progress rename retains its original settings revision, so a second operator’s edit can produce a conflict.
+
+The event payload contains only the revision. Realtime caches join permissions until a new token or subscription. A removed operator can consequently receive revision signals during that window, while fresh settings reads enforce the current membership. Each physical display still uses its own device-authorized read path. [Supabase Realtime authorization](https://supabase.com/docs/guides/realtime/authorization) · [Database Broadcast](https://supabase.com/docs/guides/realtime/broadcast)
+
+The disposable Supabase CI probe uses actual email/password sessions, private subscriptions, database changes and authorized reads to exercise ownership, foreign-household denial, content-free delivery and reconnect catch-up. Monthly availability, sustained household load and physical mobile networking remain separate release measurements.
