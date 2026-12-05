@@ -1,5 +1,5 @@
 import { citiesFitSize } from './widgets/clock/capacity.js';
-import { boardFits, validPosition } from './board-layout.js';
+import { boardFits, validPosition, widgetLimit } from './board-layout.js';
 import * as registrations from './widget-packages.js';
 import { validateManifest, validWidgetSettings } from './widget-manifest.js';
 
@@ -54,7 +54,7 @@ export function validCustomViews(views) {
     ids.add(view.id);
     return typeof view.name === 'string' && view.name.trim().length > 0 && view.name.length <= 60
       && ['board', 'grid', 'stack'].includes(view.layout) && Array.isArray(view.widgets)
-      && (view.layout === 'board' || view.widgets.length > 0) && view.widgets.length <= 12 && view.widgets.every(widget => {
+      && (view.layout === 'board' || view.widgets.length > 0) && view.widgets.length <= widgetLimit(view.layout) && view.widgets.every(widget => {
         if (typeof widget?.type !== 'string' || !Object.hasOwn(widgetCatalog, widget.type)) return false;
         if (widget.id !== undefined) {
           if (typeof widget.id !== 'string' || !/^w-[a-f0-9]{32}$/.test(widget.id) || instances.has(widget.id)) return false;

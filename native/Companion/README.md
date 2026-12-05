@@ -1,6 +1,6 @@
 # Home Display Companion · native shell
 
-The iOS and Android Companion starts with region selection. Sign in to the selected project or create an account by email, then choose an existing household or create one in that region. The selected household appears by name. **Switch household** returns to the households available to this identity. **Choose region** leaves the regional session saved on this device; **Sign out** ends the current regional session. Existing phone web Companion handles pairing and board configuration.
+The iOS and Android Companion starts with region selection. Sign in to the selected project or create an account by email, then choose an existing household or create one in that region. The selected household appears by name. Owners and admins open a paired regional display to rename it or choose Daylight, Midnight or Garden. The theme label shows **From household** or **Set here**; **Use household theme** clears the override. A stale change prompts a reload. **Switch household** returns to the households available to this identity. **Choose region** leaves the regional session saved on this device; **Sign out** ends the current regional session. Existing phone web Companion handles pairing and board configuration.
 
 ## Configure a development build
 

@@ -54,7 +54,7 @@ struct NativeBoardLayout {
 
     init?(profile: DisplayProfile, defaultZone: TimeZone, supportsClock: (String, String) -> Bool) {
         guard let board = profile.activeCustomBoard, board.layout == "board", let slots = board.slots,
-              slots.count == board.widgets.count, slots.count <= 12 else { return nil }
+              slots.count == board.widgets.count, slots.count <= 15 else { return nil }
 
         var cells: [Cell] = []
         for (index, slot) in slots.enumerated() {

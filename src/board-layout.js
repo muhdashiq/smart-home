@@ -1,3 +1,8 @@
+// The 6 × 10 Status wall contains fifteen 2 × 2 tiles.
+export function widgetLimit(layout) {
+  return layout === 'board' ? 15 : 12;
+}
+
 export const dimensions = {
   S: [2, 2], M: [4, 2], L: [4, 4], W: [8, 2], XL: [8, 4], F: [12, 6],
   compact: [4, 2], wide: [8, 2], full: [12, 6],

@@ -46,8 +46,12 @@ jobs:
           -f backend/regional/tests/auth-fixture.sql
           -f backend/regional/001_households.sql
           -f backend/regional/002_layouts.sql
+          -f backend/regional/003_display_pairing.sql
+          -f backend/regional/004_display_settings.sql
           -f backend/regional/tests/access.sql
           -f backend/regional/tests/layouts.sql
+          -f backend/regional/tests/display-pairing.sql
+          -f backend/regional/tests/display-settings.sql
 
   email-session:
     runs-on: ubuntu-24.04
@@ -74,6 +78,12 @@ jobs:
         run: |
           export SUPABASE_ANON_KEY="$(supabase status -o json | jq -er '.ANON_KEY')"
           node tests/auth-api.mjs
+      - name: Verify display enrollment, credential scope and revocation
+        run: |
+          keys="$(supabase status -o json)"
+          export SUPABASE_ANON_KEY="$(jq -er '.ANON_KEY' <<< "$keys")"
+          export SUPABASE_SERVICE_ROLE_KEY="$(jq -er '.SERVICE_ROLE_KEY' <<< "$keys")"
+          node tests/display-api.mjs
       - if: always()
         run: supabase stop --no-backup
 

@@ -28,7 +28,7 @@ test('large regional sessions round-trip, failed replacement preserves old value
   rejectNextCommit = false;
   await storage.setItem('region.eu', 'replacement');
   assert.equal(await storage.getItem('region.eu'), 'replacement');
-  await storage.removeItem('region.eu');
+  await Promise.all([storage.setItem('region.eu', first), storage.setItem('region.eu', 'refresh'), storage.removeItem('region.eu')]);
   assert.equal(await storage.getItem('region.eu'), null);
   assert.equal(await storage.getItem('region.us'), 'second');
   assert.ok([...rows.keys()].every((k) => k.startsWith('region.us')));

@@ -196,6 +196,12 @@ private func checkBoardLayout() throws {
         let layout = try decode([slot], widgets: [["type": "clock", "size": size]])
         assertThat(layout?.cells[0].clock != nil, "Clock declared size should render")
     }
+    let statusWall = (0..<15).map { index -> [String: Any] in
+        ["title": "Clock", "landscape": frame(1 + 2 * (index % 6), 1 + 2 * (index / 6), 2, 2),
+         "portrait": frame(1 + 2 * (index % 3), 1 + 2 * (index / 3), 2, 2)]
+    }
+    let filledWall = try decode(statusWall, widgets: Array(repeating: ["type": "clock", "size": "S"], count: 15))
+    assertThat(filledWall?.cells.count == 15, "Status wall preserves all fifteen slots")
     let wrongSize = try decode([single], widgets: [["type": "clock", "size": "F"]])
     assertThat(wrongSize == nil, "Reject a slot whose declared size differs from its frames")
     let countMismatch = try decode([single])

@@ -35,6 +35,15 @@ const create = (token, region) => api('/rest/v1/rpc/create_household', {
 });
 const read = (token) => api('/rest/v1/households?select=id,name,region', { schema: true, token });
 
+const description = await fetch(base + '/rest/v1/', { headers: {
+  apikey: key, Authorization: 'Bearer ' + owner.access_token, Accept: 'application/openapi+json',
+  'Accept-Profile': 'home_display',
+} });
+const openapi = await checked(description, 'Authenticated OpenAPI description');
+for (const path of ['/rpc/create_household', '/rpc/save_board', '/layout_catalog']) {
+  assert.ok(openapi.paths[path], 'Missing API path ' + path);
+}
+
 const id = await checked(await create(owner.access_token, 'EU'), 'Owner creates household');
 const households = await checked(await read(owner.access_token), 'Owner reads household');
 assert.deepEqual(households, [{ id, name: 'Test household', region: 'EU' }]);
