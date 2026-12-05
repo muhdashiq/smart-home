@@ -1,0 +1,29 @@
+{
+  "packageId": "home-display/todo",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "To-do",
+  "sizes": [
+    "wide",
+    "compact"
+  ],
+  "intervals": [
+    10,
+    60,
+    300
+  ],
+  "motions": [
+    "none",
+    "fade"
+  ],
+  "capabilities": [
+    "tasks",
+    "people"
+  ],
+  "settings": {},
+  "description": "See due household tasks or active tasks from a connected account.",
+  "source": "Household or Todoist"
+}

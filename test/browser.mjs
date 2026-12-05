@@ -103,6 +103,14 @@ try {
     Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, ${JSON.stringify(value)});
     input.dispatchEvent(new Event(isSelect ? 'change' : 'input', { bubbles: true }));
   })()`);
+  const clickSelector = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const openProfileSettings = () => evaluate("document.querySelector('details.profile-settings:not([open]) > summary')?.click()");
+  const addWidget = async (type, viewName) => {
+    await click('Add widget');
+    await clickSelector(`button[data-widget-type="${type}"]`);
+    await click('Add to ' + viewName);
+  };
+  const toggleToday = () => clickSelector('[aria-label="Include Today in rotation"]');
   // Replace the consent page at Chrome's network boundary. The application still starts
   // authorization, navigates back with state, and exchanges the code through the Worker.
   let consentingName;
@@ -130,22 +138,42 @@ try {
   await click('Displays');
   await click('Add display');
   await waitFor(() => evaluate("Boolean(document.querySelector('.display-editor input'))"), 'display profile editor');
-  await fill('.display-editor input', 'Night Test');
+  await fill('input[name=displayName]', 'Night Test');
+  await openProfileSettings();
   await fill('.display-editor input[placeholder="Household default"]', 'UTC');
-  await fill('.display-editor select', '24');
+  await fill('select:has(option[value="24"])', '24');
   await click('Add view');
   await evaluate("Array.from(document.querySelectorAll('.display-editor label')).find(label => label.textContent.trim() === 'Show date').querySelector('input').click()");
-  const catalogSelector = '.display-editor select:has(option[value="todo"])';
-  for (const type of ['current', 'forecast', 'todo', 'photos']) {
-    await fill(catalogSelector, type);
-    await click('Add widget');
-  }
-  await evaluate("Array.from(document.querySelectorAll('.display-checks label')).find(label => label.textContent.trim() === 'Today').querySelector('input').click()");
+  await click('Add widget');
+  await fill('input[aria-label="Search widgets"]', 'no such result');
+  assert.equal(await evaluate("document.querySelectorAll('button[data-widget-type]').length"), 0);
+  await click('Clear search');
+  assert.equal(await evaluate("document.activeElement.getAttribute('aria-label')"), 'Search widgets');
+  await fill('input[aria-label="Search widgets"]', 'temperature');
+  assert.ok(await evaluate("Boolean(document.querySelector('button[data-widget-type=current]'))"));
+  await clickSelector('button[data-widget-type=current]');
+  await click('Add to View 1');
+  for (const type of ['forecast', 'todo', 'photos']) await addWidget(type, 'View 1');
+  await click('Preview draft');
+  const previewFrame = 'iframe[title="Draft display preview"]';
+  await waitFor(() => evaluate("document.querySelector('.draft-preview')?.textContent.includes('extends below this screen')"), 'draft overflow warning');
+  assert.equal(await evaluate(`document.querySelector('${previewFrame}').contentWindow.innerWidth`), 1920);
+  assert.equal(await evaluate(`document.querySelector('${previewFrame}').contentDocument.querySelectorAll('.widget-slot').length`), 5);
+  await click('Edit Photos');
+  await waitFor(() => evaluate("!document.querySelector('.draft-preview')"), 'return to overflowing instance');
+  await toggleToday();
   await evaluate("document.querySelector('.sleep-settings input[type=checkbox]').click()");
   const wallTime = (offset) => new Date(Date.now() + offset * 60_000).toISOString().slice(11, 16);
   await fill('.sleep-settings input[type=time]', wallTime(-5));
   await fill('.sleep-settings .form-grid label:nth-child(2) input', wallTime(60));
   await fill('.sleep-settings select', 'amber');
+  // Advance the saved revision while the editor is open, as another editor could do.
+  assert.equal(await evaluate(`fetch('/api/household/planner').then(r => r.json()).then(state =>
+    fetch('/api/household/planner', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) })
+  ).then(r => r.status)`), 200);
+  await click('Save display');
+  await waitFor(() => evaluate("document.body.textContent.includes('another device') && !document.querySelector('.display-editor button[type=submit]').disabled"), 'editable draft after save conflict');
+  assert.equal(await evaluate("document.querySelector('[name=displayName]').value"), 'Night Test');
   await click('Save display');
   await waitFor(() => evaluate("!document.querySelector('.display-editor') && document.body.textContent.includes('Night Test')"), 'saved sleep profile');
   await click('Account');
@@ -238,7 +266,8 @@ try {
   await evaluate(`${paired}.documentElement.dataset.openSession = 'paired'`);
 
   await click('Add display');
-  await fill('.display-editor input', 'Hall');
+  await fill('input[name=displayName]', 'Hall');
+  await openProfileSettings();
   await evaluate("document.querySelector('.display-editor .theme-picker summary').click(); document.querySelector('.display-editor input[value=glacier]').click()");
   await click('Add view');
   await fill('.display-editor input[maxlength="60"]', 'Hall clock');
@@ -246,15 +275,32 @@ try {
   await fill('select:has(option[value="compact"])', 'wide');
   const connected = await evaluate("fetch('/api/household/todoist-accounts').then(r => r.json()).then(data => data.accounts)");
   for (const [index, account] of connected.entries()) {
-    await fill(catalogSelector, 'todo');
-    await click('Add widget');
+    await addWidget('todo', 'Hall clock');
     const selector = '.display-editor select:has(option[value="' + account.id + '"])';
-    await waitFor(() => evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length === ${index + 1}`), account.name + ' account picker');
-    await evaluate(`const picker${index} = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
+    await waitFor(() => evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length === 1`), account.name + ' account picker');
+    await evaluate(`const picker${index} = document.querySelectorAll(${JSON.stringify(selector)})[0];
       picker${index}.value = ${JSON.stringify(account.id)}; picker${index}.dispatchEvent(new Event('change', { bubbles: true }))`);
   }
 
-  await evaluate("Array.from(document.querySelectorAll('.display-checks label')).find(label => label.textContent.trim() === 'Today').querySelector('input').click()");
+  const moveWithKeyboard = async label => {
+    await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+    await evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(label)} && !button.disabled).focus()`);
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+    await command('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r', unmodifiedText: '\r' });
+    await command('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' });
+  };
+  await moveWithKeyboard('Move widget earlier');
+  await waitFor(() => evaluate("document.querySelector('.widget-row-toggle[aria-expanded=true] .widget-position')?.textContent === '2'"), 'keyboard move to second position');
+  await moveWithKeyboard('Move widget later');
+  const privateReads = () => evaluate("performance.getEntriesByType('resource').filter(entry => entry.name.includes('/widget-tasks')).length");
+  const readsBeforePreview = await privateReads();
+  await click('Preview draft');
+  await waitFor(() => evaluate(`document.querySelector('${previewFrame}')?.contentDocument?.querySelectorAll('.due-board li').length >= 2`), 'synthetic draft task samples');
+  assert.equal(await evaluate(`document.querySelector('${previewFrame}').contentDocument.body.textContent.includes('Personal task')`), false);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelector('${previewFrame}').contentDocument.querySelectorAll('.due-board h2'), h => h.textContent)`), connected.map(account => account.name));
+  assert.equal(await privateReads(), readsBeforePreview);
+  await click('Back to view');
+  await toggleToday();
   await click('Save display');
   await waitFor(() => evaluate("!document.querySelector('.display-editor') && !!document.querySelector('input[aria-label=\"Hall link\"]')"), 'saved Hall profile');
   const hall = frameDocument('hall');
@@ -265,9 +311,33 @@ try {
   await waitFor(() => evaluate(`Array.from(${hall}.querySelectorAll('.due-board li strong'), el => el.textContent).join(',') === 'Personal task,Work task'`), 'two separate account feeds');
 
 
+  // Exercise a discarded, full-capacity edit on the phone layout.
+  const savedPlanner = () => evaluate("fetch('/api/household/planner').then(r => r.json()).then(state => state.displays)");
+  const savedProfiles = await savedPlanner();
+  await evaluate("document.querySelector('input[aria-label=\"Default display link\"]').closest('.record').querySelector('button').click()");
+  await click('Add view');
+  await click('Cancel');
+  assert.deepEqual(await savedPlanner(), savedProfiles, 'Opening and cancelling a legacy profile preserves its stored shape');
+  await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await click('Add display');
+  await fill('input[name=displayName]', 'Discard this draft');
+  await click('Add view');
+  for (let index = 1; index < 12; index++) await addWidget('clock', 'View 1');
+  assert.equal(await evaluate("document.querySelectorAll('.widget-row-toggle').length"), 12);
+  assert.ok(await evaluate("Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Add widget').disabled"));
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+  await click('Preview draft');
+  await fill('select[aria-label="Target screen"]', '2');
+  await waitFor(() => evaluate(`document.querySelector('${previewFrame}')?.contentWindow.innerWidth === 390`), 'phone-sized preview');
+  await click('Back to view');
+  await click('Cancel');
+  assert.deepEqual(await savedPlanner(), savedProfiles, 'Cancelling the previewed draft preserves all saved profiles');
+  await command('Emulation.clearDeviceMetricsOverride');
+
   await evaluate("Array.from(document.querySelectorAll('.managed-displays .record')).find(row => row.querySelector('h3').textContent === 'Night Test').querySelector('button').click()");
   await click('Add view');
   await fill('.display-editor input[value="View 2"]', 'Bedside clock');
+  await openProfileSettings();
   await fill('.display-editor select:has(option[value="25"])', '10');
   await evaluate("document.querySelector('button[aria-label=\"Move Bedside clock earlier\"]').click()");
   await click('Save display');

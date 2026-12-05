@@ -96,6 +96,7 @@ function nextId(name, displays) {
 function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) {
   const [draft, setDraft] = useState(() => display ? upgradeDisplayInstances(display) : { ...defaultScreen, id: '', name: '' });
   const [validation, setValidation] = useState('');
+  const [invalidView, setInvalidView] = useState(null);
   const sleep = draft.sleep || defaultSleep;
 
   function update(field, value) {
@@ -107,6 +108,12 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) 
     const name = draft.name.trim();
     if (!name) {
       setValidation('Enter a display name.');
+      return;
+    }
+    const unnamed = draft.customViews?.find(view => !view.name.trim());
+    if (unnamed) {
+      setInvalidView({ id: unnamed.id });
+      setValidation('Enter a name for this view.');
       return;
     }
     const zone = draft.timeZone?.trim() || null;
@@ -130,9 +137,19 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) 
 
   return <form className="edit-form display-editor" onSubmit={submit}>
     {assigned.length > 0 && <p className="planner-muted">Devices using this profile · {assigned.map(({ name }) => name).join(', ')}</p>}
-    <div className="form-grid">
-      <label>Display name<input value={draft.name} maxLength={80} required
+    <div className="profile-header">
+      <label>Display name<input name="displayName" value={draft.name} maxLength={80} required
         onChange={(event) => update('name', event.target.value)} /></label>
+      <div className="composer-actions">
+        <button type="button" onClick={onCancel}>Cancel</button>
+        <button className="primary" type="submit" disabled={busy}>Save display</button>
+      </div>
+    </div>
+    {validation && <p className="planner-message" role="status">{validation}</p>}
+    <ViewBuilder draft={draft} onChange={setDraft} invalidView={invalidView}
+      todayOptions={<OptionList label="Today widgets" options={widgetOptions} selected={draft.widgets} onChange={value => update('widgets', value)} />} />
+    <details className="profile-settings"><summary>Profile settings</summary>
+    <div className="form-grid">
       <label>Clock time zone<input value={draft.timeZone || ''} maxLength={80} placeholder="Household default"
         onChange={(event) => update('timeZone', event.target.value)} /></label>
       <label>Clock format<select value={draft.clockFormat || defaultScreen.clockFormat}
@@ -148,17 +165,6 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) 
     <label className="check-label"><input type="checkbox" checked={Boolean(draft.keepAwake)}
       onChange={(event) => update('keepAwake', event.target.checked)} /> Keep screen awake when supported</label>
     <ThemePicker label="Display appearance" value={draft.theme} onChange={value => update('theme', value)} />
-    <div className="display-fields">
-      <OptionList label="Views" options={[...viewOptions, ...(draft.customViews || []).map(view => [view.id, view.name])]} selected={draft.views} onChange={(value) => update('views', value)} />
-      <OptionList label="Today widgets" options={widgetOptions} selected={draft.widgets} onChange={(value) => update('widgets', value)} />
-    </div>
-    <ViewBuilder views={draft.customViews || []} change={customViews => {
-      const enabled = draft.views.filter(id => viewOptions.some(([key]) => key === id) || customViews.some(view => view.id === id));
-      for (const view of customViews) {
-        if (!draft.customViews?.some(existing => existing.id === view.id)) enabled.push(view.id);
-      }
-      setDraft({ ...draft, customViews, views: enabled.length ? enabled : ['today'] });
-    }} />
     <LocationPicker location={draft.location} onChange={(value) => update('location', value)} />
     <fieldset className="screen-checks sleep-settings">
       <legend>Sleep mode</legend>
@@ -178,11 +184,7 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel }) 
         <SleepClock settings={sleep} time={draft.clockFormat === '24' ? '22:30' : '10:30 PM'} />
       </div>
     </fieldset>
-    {validation && <p className="planner-message" role="status">{validation}</p>}
-    <div className="form-actions">
-      <button className="primary" type="submit" disabled={busy}>Save display</button>
-      <button type="button" onClick={onCancel}>Cancel</button>
-    </div>
+    </details>
   </form>;
 }
 

@@ -1,0 +1,64 @@
+.display-editor .profile-header,
+.view-heading,
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.display-editor .profile-header,
+.view-heading { justify-content: space-between; gap: 16px; }
+.profile-header { padding-bottom: 16px; }
+.profile-header label { flex: 1 1 160px; max-width: 420px; color: var(--muted); }
+.profile-header input, .transfer-widget select { display: block; margin-top: 4px; width: 100%; }
+.view-composer { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2.8fr); gap: 16px; align-items: start; }
+.view-outline, .view-workspace {
+  padding: 16px; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+}
+.view-outline ul, .library-results, .instance-list { list-style: none; padding: 0; margin: 0 0 12px; }
+.view-outline li { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); }
+.view-outline .view-link { text-align: left; flex: 1 1 60px; border: 0; font-weight: 600; overflow-wrap: anywhere; }
+.view-outline .selected .view-link { color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+.rotation-toggle { display: flex; align-items: center; gap: 4px; font-size: .875rem; min-height: 44px; cursor: pointer; }
+.rotation-toggle input { min-height: 0; accent-color: var(--accent); }
+.rotation-order { display: flex; flex-basis: 100%; gap: 4px; margin-bottom: 4px; }
+.rotation-order button { font-size: .875rem; padding: 4px 8px; }
+.display-editor button, .display-editor summary, .display-editor input:not([type=checkbox]):not([type=radio]), .display-editor select { min-height: 44px; }
+.display-editor :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.view-heading { margin-bottom: 16px; }
+.view-workspace h3 { font-size: 1.625rem; line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+.view-workspace h4 { margin: 16px 0 8px; font-size: 1.15rem; }
+.view-workspace h4 span { font-size: .9rem; }
+.view-workspace .form-grid label { flex-basis: 150px; }
+.view-workspace .back-views { display: none; }
+.instance-list li { background: var(--canvas); border: 1px solid var(--line); border-radius: 9px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.instance-list .widget-row-toggle {
+  display: grid; grid-template-columns: 2ch 1fr auto; gap: 12px; align-items: center; width: 100%;
+  border: 0; background: transparent; text-align: left; padding: 10px 12px;
+}
+.widget-row-toggle[aria-expanded=true] { color: var(--accent); }
+.widget-row-toggle strong, .widget-row-toggle small, .library-results button > * { display: block; }
+.widget-row-toggle small, .widget-position, .library-results small { color: var(--muted); }
+.instance-settings { padding: 12px; border-top: 1px solid var(--line); }
+.instance-settings .composer-actions, .transfer-widget, .instance-settings p { margin-top: 12px; }
+.transfer-widget { display: block; max-width: 280px; }
+.profile-settings { margin-top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; }
+.profile-settings summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
+.profile-settings[open] summary { margin-bottom: 12px; }
+.widget-library input[type=search] { margin: 12px 0; width: 100%; }
+.widget-library > h3 { margin-top: 12px; }
+.library-columns { display: flex; flex-wrap: wrap; align-items: start; gap: 12px; }
+.library-results, .library-example { flex: 1 1 225px; min-width: 0; }
+.library-results { max-height: 50vh; overflow: auto; padding: 4px; }
+.library-results button { width: 100%; text-align: left; margin-bottom: 5px; }
+.library-results button[aria-pressed=true] { border-color: var(--accent); background: var(--raised); }
+.library-results button span { margin: 4px 0; }
+.library-example .primary { margin-top: 12px; }
+.composer-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 700px) {
+  .view-composer { display: block; }
+  .view-composer:not(.show-detail) .view-workspace, .view-composer.show-detail .view-outline { display: none; }
+  .view-workspace .back-views { display: inline-block; margin-bottom: 12px; }
+  .view-outline, .view-workspace { padding: 12px; }
+  .display-editor .profile-header { align-items: end; }
+}

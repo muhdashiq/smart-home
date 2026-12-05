@@ -1,37 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { widgetCatalog } from './widget-catalog';
-import TodoistTasks from './TodoistTasks';
-import ClockWidget from './widgets/clock/ClockWidget';
-import { WeatherCards } from './DisplayCards';
-import { DueBoard, PhotoFrame } from './DisplayExtras';
-
-function ScheduledHouseholdWidget({ widget, board, now, timeZone }) {
-  const latest = useRef(board);
-  latest.current = board;
-  const [frame, setFrame] = useState(() => ({ board, index: 0 }));
-  useEffect(() => {
-    const timer = window.setInterval(() => setFrame(previous => ({
-      board: latest.current, index: previous.index + 1,
-    })), widget.seconds * 1000);
-    return () => window.clearInterval(timer);
-  }, [widget.seconds]);
-  if (widget.type === 'todo') return <DueBoard board={frame.board} now={now} timeZone={timeZone} />;
-  const photos = frame.board?.photos || [];
-  const photo = photos[frame.index % Math.max(1, photos.length)];
-  return <div key={photo?.id || 'empty'} className={'widget-content motion-' + widget.motion}><PhotoFrame photo={photo} /></div>;
-}
-
-function WeatherWidget({ widget, location, ...props }) {
-  return <WeatherCards key={location.latitude + ',' + location.longitude} location={location}
-    widgets={[widget.type]} interval={widget.seconds} {...props} />;
-}
-
-function TodoWidget(props) {
-  return props.widget.connectionId ? <TodoistTasks {...props} /> : <ScheduledHouseholdWidget {...props} />;
-}
-
-const renderers = { clock: ClockWidget, current: WeatherWidget, forecast: WeatherWidget,
-  todo: TodoWidget, photos: ScheduledHouseholdWidget };
+import renderers from 'virtual:widget-renderers';
 
 class WidgetBoundary extends React.Component {
   state = { failed: false };
@@ -61,7 +30,7 @@ export function WidgetTile({ widget, context, Component = renderers[widget.type]
   const weather = spec.capabilities.includes('weather') ? { location: context.location, demo: context.demo } : {};
   return <div className={'widget-slot size-' + widget.size + ' motion-' + widget.motion}>
     <WidgetBoundary key={JSON.stringify([widget, spec.version])} title={spec.title}>
-      <Component screenId={context.board?.screen?.id} widget={widget} settings={settings} board={board} now={context.now}
+      <Component screenId={context.board?.screen?.id} sampleAccount={context.sampleAccounts?.get(widget.id)} widget={widget} settings={settings} board={board} now={context.now}
         timeZone={context.timeZone} clockFormat={context.clockFormat} {...weather} />
     </WidgetBoundary>
   </div>;

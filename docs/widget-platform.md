@@ -2,7 +2,9 @@
 
 ## First release in this checkout
 
-A screen is a reusable display profile. In **Planner → Displays**, create or edit a display, select **Add view**, name it, and choose a grid or a vertical stack. Each new view starts with a clock. Pick another type from **Widget catalog**, select **Add widget**, then choose its size, update interval and transition. A type can appear more than once. Use **Views** to enable and order custom and built-in views together. Save the display, preview it, and assign it to a paired device in **Account**.
+A screen is a reusable display profile. In **Planner → Displays**, create or edit a profile. Choose a view to edit it, or select **Add view** to start a custom grid or stack with a clock. Select **Add widget**, search by name or purpose, inspect the sample and add it to the selected view. A type can appear more than once. Expand one widget at a time to change its size, interval, transition and settings. The view list controls which views play and in what order.
+
+**Preview draft** renders sample data at the selected target screen size. When a tile extends below the screen, return to that instance to revise its size or placement. Returning keeps your edits. **Cancel** discards them. **Save display** updates the profile used by paired screens. Assign devices in **Account**.
 
 A grid uses three columns on a wide display. Compact, wide and full occupy one, two and three columns. Stacked views and narrow screens use a single column. An installation supports up to 12 custom views per profile and 12 instances per view. Existing profiles continue to use their saved Today, Tasks due and Photo frame settings.
 
@@ -38,18 +40,23 @@ Keep the encryption key available across restarts and backups. Replacing it requ
 
 ## Contribution path available today
 
-1. Copy the clock example in `src/widgets/clock/`. Give the manifest a unique `publisher/widget` package ID, a numeric major.minor.patch release, and an inclusive host API range. The current host API is 1. List supported sizes, transitions and intervals in seconds, with the default first.
-2. Declare the data the renderer uses. The host passes the screen time, clock format, widget instance and resolved settings. The `weather` capability adds the screen location and demo flag. The `tasks`, `people` and `photos` capabilities add the corresponding arrays to the renderer’s `board` prop. These declarations describe props for reviewed, bundled JavaScript. The isolated third-party runtime is a later milestone.
-3. Define optional boolean settings with a label and default. The example clock’s **Show date** setting defaults to true. Planner builds the controls from the schema, and both the Worker and local server validate saved values. When extending a released widget, give new settings defaults and retain previously supported sizes, intervals, transitions and keys until a migration has shipped.
-4. Register the manifest in `src/widget-catalog.js` and the React renderer under the same type in `src/WidgetView.jsx`. Keep that type stable because saved profiles reference it. Instance IDs identify individual tiles when users reorder them. Opening an older profile in Planner assigns IDs in the draft. Saving persists them, and cancelling leaves the original profile intact.
-5. Run the commands below from the repository root. Open `/?widget-preview=1` on the local development server. Choose the renderer to see all its declared sizes with synthetic data. Select **Simulate first tile failing**, confirm the other sizes still render, clear the checkbox, and select **Retry widget**. The preview works without pairing or a Planner account.
+1. Copy `src/widgets/clock/` to `src/widgets/<type>/`. Choose a stable type such as `agenda`. Each package has a `manifest.json` and a `Widget.jsx` with a default React component export. Give the manifest a unique `publisher/widget` package ID, numeric major.minor.patch release and inclusive host API range. The current host API is 1.
+2. Write a short, searchable `description` of the widget’s purpose and a `source` that names its data source. List supported sizes, transitions and refresh intervals in seconds, with the default first. Declare the capabilities the renderer uses. The host supplies screen time, clock format, widget instance and resolved settings. The `weather` capability adds the screen location and demo flag. The `tasks`, `people` and `photos` capabilities add the corresponding arrays to the renderer’s `board` prop. Use the supplied sample values in previews. These capabilities describe props for reviewed, bundled JavaScript.
+3. Define optional boolean settings with a label and default. The clock’s **Show date** defaults to true. Planner builds the controls from the schema. Both the Worker and local server validate saved values. Give new settings defaults and retain supported sizes, intervals, transitions and keys until a migration has shipped.
+4. Add one export to `src/widget-packages.js` using the directory name as its stable type. For an agenda package, use the line below. The catalog uses the manifest, and the browser build imports the default renderer from the matching directory. Keep this type stable because saved profiles reference it.
+
+```js
+export { default as agenda } from './widgets/agenda/manifest.json' with { type: 'json' };
+```
+
+5. Run the checks below. Select your widget at `/?widget-preview=1` to inspect every declared size with synthetic data. **Simulate first tile failing** exercises tile-level recovery. Clear the checkbox and choose **Retry widget**. In Planner, open a custom view and choose **Add widget** to search by purpose, inspect the sample, add two instances, change one instance’s settings and preview the draft before saving.
 
 ```sh
-pnpm widget:check src/widgets/clock/manifest.json
+pnpm widget:check src/widgets/agenda/manifest.json
 pnpm dev
 ```
 
-Run `pnpm test` before submitting the manifest, renderer and browser scenario for maintainer review. The production build validates the bundled catalog. The developer preview and existing profile workflows are exercised in Chrome. An independent contributor walkthrough and contract sign-off are pending.
+Run `pnpm test` before submitting the package. The suite adds a temporary sixth widget through this registration path and exercises discovery, configuration validation, sample rendering and playback. The release build checks registered package identities, host compatibility and renderer imports.
 
 ## Development plan
 

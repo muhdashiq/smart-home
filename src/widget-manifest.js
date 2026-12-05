@@ -20,6 +20,12 @@ export function validateManifest(manifest) {
   if (!Number.isSafeInteger(hostApi?.min) || !Number.isSafeInteger(hostApi.max) || hostApi.min < 1
     || hostApi.min > hostApiVersion || hostApi.max < hostApiVersion) throw new Error('Widget requires an incompatible host API.');
   if (typeof title !== 'string' || !title.trim() || title.length > 80) throw new Error('Provide a widget title of up to 80 characters.');
+  for (const [field, limit] of [['description', 200], ['source', 80]]) {
+    const value = manifest[field];
+    if (typeof value !== 'string' || !value.trim() || value.length > limit) {
+      throw new Error('Provide widget ' + field + ' of up to ' + limit + ' characters.');
+    }
+  }
   if (!list(manifest.sizes, size => sizes.includes(size))) throw new Error('Invalid widget sizes.');
   if (!list(manifest.intervals, n => Number.isInteger(n) && n >= 1 && n <= 86400)) throw new Error('Invalid update intervals.');
   if (!list(manifest.motions, motion => motions.includes(motion))) throw new Error('Invalid transitions.');

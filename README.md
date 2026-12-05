@@ -89,6 +89,6 @@ The workflow reads `CLOUDFLARE_ACCOUNT_ID` from a GitHub Actions repository vari
 
 ### Custom views and widgets
 
-Open **Planner → Displays → Add view** inside a display profile to compose a screen from clock, current weather, forecast, to-do and photo widgets. Each widget offers its own sizes, update intervals and transitions. See the [widget platform development plan and proposed review](docs/widget-platform.md) for the contribution workflow, provider authentication design and release milestones.
+In **Planner → Displays**, edit a profile and select **Add view**. Open **Add widget**, search by name or purpose, inspect the sample and add it to your view. Expand a widget row to change its size, source or timing. **Preview draft** shows sample content at your chosen screen size and identifies the first widget that extends below it. Save the profile to update assigned displays. See the [widget platform guide](docs/widget-platform.md) for contribution and connection setup.
 
 Connect Todoist accounts in **Planner → Account**, then choose **Task account** independently on each to-do widget. See [Todoist setup and account selection](docs/widget-platform.md#connecting-todoist-to-a-to-do-widget) for the OAuth callback and required server secrets.

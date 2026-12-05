@@ -23,6 +23,10 @@ export default function TodoistTasks({ widget, screenId, now, timeZone, clockFor
     window.addEventListener('online', refresh);
     return () => { active = false; clearInterval(timer); window.removeEventListener('online', refresh); };
   }, [screenId, widget.id, widget.seconds, widget.connectionId]);
+  return <TodoistTaskList result={result} error={error} now={now} timeZone={timeZone} clockFormat={clockFormat} />;
+}
+
+export function TodoistTaskList({ result, error, now, timeZone, clockFormat }) {
   return <section className="panel due-board"><h2>{result?.name || 'Todoist'}</h2>
     {error ? <p role="status">{error}</p> : !result ? <p>Loading tasks…</p> : !result.tasks.length ? <p>No active tasks.</p>
       : <ul>{result.tasks.map(task => <li key={task.id}><strong>{task.title}</strong><span>{dateLabel(task.due, { now, timeZone, clockFormat })}</span></li>)}</ul>}

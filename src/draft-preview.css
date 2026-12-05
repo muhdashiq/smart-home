@@ -1,0 +1,12 @@
+.draft-preview { display: grid; gap: 16px; min-width: 0; }
+.preview-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.preview-heading p, .preview-correction p { color: var(--muted); }
+.draft-preview > label { display: grid; gap: 5px; justify-self: start; }
+.preview-stage { width: 100%; position: relative; overflow: hidden; border-radius: 8px; outline: 1px solid var(--line); background: var(--canvas); }
+.preview-stage iframe { position: absolute; top: 0; left: 0; max-width: none; border: 0; transform-origin: top left; }
+.preview-overflow { outline: 4px dashed var(--accent); outline-offset: -4px; }
+.preview-fit { font-weight: 600; }
+.preview-correction { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.library-sample { min-width: 0; }
+.library-sample > .widget-slot { padding: 0; }
+.library-sample .widget-slot .panel { padding: 16px; min-height: 10rem; }

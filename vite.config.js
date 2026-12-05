@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { defineConfig } from 'vite';
+import { widgetRenderers } from './scripts/widget-renderers.mjs';
 import legacy from '@vitejs/plugin-legacy';
 import { householdApi } from './server/household-api.js';
 
@@ -23,5 +24,5 @@ export default defineConfig({
     port: 80,
     strictPort: true,
   },
-  plugins: [displayBuildVersion(), householdApi(), legacy({ targets: ['Chrome >= 56', 'Safari >= 15'] })],
+  plugins: [widgetRenderers(), displayBuildVersion(), householdApi(), legacy({ targets: ['Chrome >= 56', 'Safari >= 15'] })],
 });

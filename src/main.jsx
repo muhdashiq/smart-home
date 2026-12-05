@@ -2,7 +2,7 @@ import { dateLabel, formatTime } from './date-time';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestJson } from './weather';
-import { ClockCard, EventCard, WeatherCards } from './DisplayCards';
+import TodayBoard from './TodayBoard';
 import { widgetCatalog } from './widget-catalog';
 import WidgetView from './WidgetView';
 import useTheme from './useTheme';
@@ -41,18 +41,6 @@ function useClock() {
     };
   }, []);
   return new Date(minute * 60000);
-}
-
-function TodayBoard({ settings, config, board, now, timeZone, location, demo }) {
-  const { widgets } = settings;
-  return <div className={'board' + (widgets.length === 1 ? ' single-widget' : '')}>
-    {widgets.includes('clock') && <ClockCard now={now} timeZone={timeZone} order={widgets.indexOf('clock')} clockFormat={settings.clockFormat} />}
-    {widgets.includes('event') && <EventCard now={now} timeZone={timeZone} order={widgets.indexOf('event')}
-      events={board?.events || []} people={board?.people || []} showSample={config.showSampleEvent && !board?.revision} clockFormat={settings.clockFormat} />}
-    {(widgets.includes('current') || widgets.includes('forecast')) &&
-      <WeatherCards key={location.latitude + ',' + location.longitude}
-        widgets={widgets} location={location} now={now} demo={demo} clockFormat={settings.clockFormat} />}
-  </div>;
 }
 
 function FullscreenButton() {

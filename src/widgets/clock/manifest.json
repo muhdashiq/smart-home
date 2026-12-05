@@ -24,5 +24,7 @@
       "label": "Show date",
       "default": true
     }
-  }
+  },
+  "description": "See the local time and date at a glance.",
+  "source": "Display time zone"
 }

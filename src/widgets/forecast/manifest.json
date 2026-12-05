@@ -1,0 +1,29 @@
+{
+  "packageId": "home-display/forecast",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Weather forecast",
+  "sizes": [
+    "wide",
+    "full"
+  ],
+  "intervals": [
+    900,
+    1800,
+    3600
+  ],
+  "motions": [
+    "none",
+    "slide",
+    "fade"
+  ],
+  "capabilities": [
+    "weather"
+  ],
+  "settings": {},
+  "description": "Plan ahead for rain and upcoming hourly and daily temperatures.",
+  "source": "Open-Meteo"
+}

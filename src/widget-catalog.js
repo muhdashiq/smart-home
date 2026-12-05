@@ -1,14 +1,20 @@
-import clock from './widgets/clock/manifest.json' with { type: 'json' };
-import otherManifests from './widget-manifests.json' with { type: 'json' };
+import * as registrations from './widget-packages.js';
 import { validateManifest, validWidgetSettings } from './widget-manifest.js';
 
-export const widgetCatalog = { clock, ...otherManifests };
-const packages = new Set();
-for (const manifest of Object.values(widgetCatalog)) {
-  validateManifest(manifest);
-  if (packages.has(manifest.packageId)) throw new Error('Duplicate widget package: ' + manifest.packageId);
-  packages.add(manifest.packageId);
+export function createWidgetCatalog(registrations) {
+  const packages = new Set();
+  for (const [type, manifest] of Object.entries(registrations)) {
+    if (!/^[a-z][a-z0-9-]{0,47}$/.test(type) || Object.hasOwn(Object.prototype, type)) {
+      throw new Error('Invalid widget type: ' + type);
+    }
+    validateManifest(manifest);
+    if (packages.has(manifest.packageId)) throw new Error('Duplicate widget package: ' + manifest.packageId);
+    packages.add(manifest.packageId);
+  }
+  return registrations;
 }
+
+export const widgetCatalog = createWidgetCatalog(registrations);
 
 function instanceId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
