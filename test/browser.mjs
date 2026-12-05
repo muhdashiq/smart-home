@@ -89,12 +89,14 @@ try {
   await evaluate("document.querySelector('.comp-entry-options .theme-picker summary').click(); document.querySelector('.comp-entry-options .theme-picker input[value=ember]').click()");
   assert.equal(await evaluate("getComputedStyle(document.documentElement).backgroundColor"), 'rgb(32, 21, 16)');
   await evaluate("document.querySelector('input[name=code]').value = 'TEST-PLANNER'; document.querySelector('.unlock button').click()");
-  await waitFor(() => evaluate("Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Approve device')"), 'the Account pairing form');
+  await waitFor(() => evaluate("Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Continue · choose layout' && !b.disabled)"), 'the recognized display setup');
   assert.equal(await evaluate("document.querySelector('.comp-nav button[aria-current]').textContent"), 'Displays');
   await evaluate(`const input = document.querySelector('input[placeholder="Kitchen TV"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Browser Test Display');
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.form.requestSubmit();`);
+  await waitFor(() => evaluate("!!Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Approve device')"), 'layout approval');
+  await evaluate("Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Approve device').click()");
   await waitFor(() => evaluate("document.querySelector('.device-record strong')?.textContent.trim() === 'Browser Test Display'"), 'the new device listing');
   const click = (label) => evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent === ${JSON.stringify(label)})?.click()`);
   const fill = (selector, value) => evaluate(`(() => {
@@ -116,7 +118,20 @@ try {
     await fill('select:has(option[value="Flexible grid"])', 'Flexible grid');
     await click('Add board');
   }
+  await clickSelector('.device-list-row');
+  await waitFor(() => evaluate("Boolean(document.querySelector('.device-boards button'))"), 'paired device board');
+  await clickSelector('.device-boards button');
+  await waitFor(() => evaluate("Boolean(document.querySelector('.spatial-map'))"), 'spatial board editor');
+  await click('Paper');
+  await clickSelector('.spatial-bar button:first-child');
+  await waitFor(() => evaluate("Boolean(document.querySelector('.device-boards button'))"), 'return to the paired device on Cancel');
+  await clickSelector('.device-boards button');
+  await waitFor(() => evaluate("document.querySelector('.spatial-styles [aria-pressed=true]')?.textContent === 'Clean'"), 'discarded Family hub edit');
+  await click('Paper');
+  await clickSelector('.spatial-bar button:last-child');
+  await waitFor(() => evaluate("document.querySelector('.device-preview iframe')?.contentDocument?.querySelector('.hub-groceries')?.dataset.variant === 'Paper'"), 'saved Family hub style on the paired preview');
   await click('Household');
+  await click('Our home ⌄');
   await click('Account');
   // Replace the consent page at Chrome's network boundary. The application still starts
   // authorization, navigates back with state, and exchanges the code through the Worker.
@@ -442,7 +457,16 @@ try {
   await evaluate('window.confirm = () => true');
   await click('Share with family');
   await waitFor(() => evaluate("document.querySelector('optgroup:last-child')?.textContent.includes('Errands')"), 'family sharing');
+  await click('Content');
+  await waitFor(() => evaluate("location.hash === '#content' && !!document.querySelector('.comp-data-row')"), 'Content landing');
+  await clickSelector('button[aria-label="Private Errands"]');
+  await waitFor(() => evaluate(`document.querySelector('button[aria-label="Private Errands"]')?.getAttribute('aria-pressed') === 'true'`), 'private list on Content');
+  await clickSelector('button[aria-label="Shared Errands"]');
+  await waitFor(() => evaluate(`document.querySelector('button[aria-label="Shared Errands"]')?.getAttribute('aria-pressed') === 'true'`), 'shared list on Content');
   await click('Household');
+  await waitFor(() => evaluate("location.hash === '#household' && document.querySelector('.comp-person')?.textContent.includes('Mobile member')"), 'Household landing');
+  assert.equal(await evaluate("!!document.querySelector('.comp-invite')"), false);
+  await click('Our home ⌄');
   await click('Account');
   await click('Lock Planner');
   await waitFor(() => evaluate("Boolean(document.querySelector('.unlock'))"), 'locked planner');
@@ -474,6 +498,7 @@ try {
   await command('Page.reload');
   await waitFor(() => evaluate("document.querySelector('.record-list')?.textContent.includes('Personal appointment')"), 'calendar route and event after reload');
   await click('Household');
+  await click('Our home ⌄');
   await click('Account');
   console.log('Chrome passed mobile Companion quick actions, list sharing, private event isolation, sharing an event, and persistence.');
   await testPrepare({ command, evaluate, waitFor, origin, server, click, fill, clickSelector, moveWithKeyboard });

@@ -1,3 +1,4 @@
+import { packageBoards } from '../src/profile-boards.js';
 import { migrateLists } from './task-lists.js';
 import { defaultScreen, upgradeScreenLayout, validScreen } from '../src/display-settings.js';
 
@@ -30,7 +31,7 @@ export function validState(state) {
       && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo.image));
 }
 
-export function displayState(state, screenId = 'default', includePhotos = false) {
+export function displayState(state, screenId = 'default', includePhotos = false, appearance = {}) {
   const screen = state.displays.find(({ id }) => screenId === id);
   if (!screen) return { revision: state.revision, screen: null };
   const family = new Set((state.lists || []).filter(list => list.visibility === 'family').map(list => list.id));
@@ -41,7 +42,7 @@ export function displayState(state, screenId = 'default', includePhotos = false)
     }));
   return {
     revision: state.revision,
-    screen,
+    screen: { ...screen, ...appearance },
     people: state.people.map(({ id, name }) => ({ id, name })),
     events: state.events.filter(event => event.visibility !== 'private' && event.showOnDisplay !== false)
       .map(({ id, title, startAt, endAt, personId, person, location }) => ({ id, title, startAt, endAt, personId, person, location })),
@@ -51,6 +52,6 @@ export function displayState(state, screenId = 'default', includePhotos = false)
     completedSharedItems: sharedItems.filter(item => Date.parse(item.completedAt) >= Date.now() - 8 * 86400000),
     tasks: state.tasks.filter((task) => (!task.listId || family.has(task.listId)) && task.showOnDisplay && task.due && !task.completedAt)
       .map(({ id, title, due, personId }) => ({ id, title, due, personId })),
-    photos: includePhotos || screen.views.includes('photos') || screen.customViews?.some(view => screen.views.includes(view.id) && view.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('photos'))) ? state.photos : [],
+    photos: includePhotos || screen.views.includes('photos') || packageBoards(screen).some(view => screen.views.includes(view.id) && view.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('photos'))) ? state.photos : [],
   };
 }

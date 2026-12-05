@@ -1,9 +1,11 @@
+import { packageBoards } from './profile-boards.js';
 import { dateLabel } from './date-time';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { findTheme, defaultTheme } from './themes';
 import { deviceOnline, DeviceStatus, Icon, MiniBoard, useDeviceFleet } from './Companion';
 import { actionDurations, defaultSleep, displayPath, viewOptions } from './display-settings';
 import { householdRequest } from './household';
+import PhoneDeviceSettings from './PhoneDeviceSettings';
 import ScanTv from './ScanTv';
 import { widgetCatalog } from './widget-catalog';
 
@@ -25,7 +27,7 @@ function SelectedActions({ devices, displays, busy, onChange }) {
   const ids = devices.map(({ id }) => id);
 
   const assigned = displays.find(profile => profile.id === (devices[0]?.profileId || 'default'));
-  const boards = devices.every(device => (device.profileId || 'default') === assigned?.id) ? assigned?.customViews || [] : [];
+  const boards = devices.every(device => (device.profileId || 'default') === assigned?.id) ? packageBoards(assigned) : [];
 
   function command(kind, value) {
     return onChange({ ids, type: 'action', kind, value, minutes });
@@ -71,23 +73,6 @@ function SelectedActions({ devices, displays, busy, onChange }) {
   </fieldset>;
 }
 
-function EditDevice({ device, onCancel, onChange, busy }) {
-  return <form className="edit-form" onSubmit={async (event) => {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    if (await onChange({ type: 'edit', ids: [device.id], name: fields.get('name'), room: fields.get('room') })) onCancel();
-  }}>
-    <div className="form-grid">
-      <label>Device name<input name="name" defaultValue={device.name} maxLength={60} required /></label>
-      <label>Room<input name="room" defaultValue={device.room || ''} placeholder="Kitchen" maxLength={60} /></label>
-    </div>
-    <div className="form-actions">
-      <button className="primary" type="submit" disabled={busy}>Save device</button>
-      <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-    </div>
-  </form>;
-}
-
 function BoardPreview({ device, profile, caption }) {
   const previewLabel = deviceOnline(device) ? 'Live preview' : 'Board preview';
   const container = useRef(null);
@@ -127,23 +112,18 @@ function DeviceDetail({ device, profile, displays, busy, message, onBack, onChan
   const selected = boards[active];
   const theme = findTheme(profile.theme || defaultTheme);
   const command = (kind, value) => onChange({type:'action', ids:[device.id], kind, value, minutes:30});
-  const fullWidgets = (profile.customViews || []).flatMap(board => board.widgets.filter(w => w.id).map(w => ({
+  const fullWidgets = packageBoards(profile).flatMap(board => board.widgets.filter(w => w.id).map(w => ({
     id:w.id, label:board.name + ' · ' + widgetCatalog[w.type].title
   })));
+  if (panel === 'settings') return <PhoneDeviceSettings {...{device,profile,busy,message,onChange,onEditProfile,onSaveProfile,onRemove}} onBack={() => setPanel('')}>
+    <SelectedActions devices={[device]} displays={displays} busy={busy} onChange={onChange}/>
+  </PhoneDeviceSettings>;
   return <section className="comp-device-detail">
-    <div className="device-toolbar"><button aria-label={panel === 'settings' ? 'Back to display' : 'Back to displays'}
-      onClick={panel === 'settings' ? () => setPanel('') : onBack}><Icon name="Back"/></button>
-      {panel !== 'settings' && <button aria-label="Device settings" onClick={() => setPanel('settings')}><Icon name="Settings"/></button>}</div>
-    <header className="device-detail-name"><h1>{panel === 'settings' ? 'Device settings' : device.name}</h1>
-      {panel === 'settings' ? <p>{device.name}</p> : <p><DeviceStatus device={device}/>
-        {theme && ' · ' + theme.name + ' theme'}{device.room && ' · ' + device.room}</p>}</header>
+    <div className="device-toolbar"><button aria-label="Back to displays" onClick={onBack}><Icon name="Back"/></button>
+      <button aria-label="Device settings" onClick={() => setPanel('settings')}><Icon name="Settings"/></button></div>
+    <header className="device-detail-name"><h1>{device.name}</h1><p><DeviceStatus device={device}/>
+      {theme && ' · ' + theme.name + ' theme'}{device.room && ' · ' + device.room}</p></header>
     {message && <p className="planner-message" role="status">{message}</p>}
-    {panel === 'settings' ? <>
-      <EditDevice key={device.id} device={device} busy={busy} onCancel={() => setPanel('')} onChange={onChange}/>
-      {onEditProfile && <button onClick={() => onEditProfile(profile)}>Edit display profile</button>}
-      <SelectedActions devices={[device]} displays={displays} busy={busy} onChange={onChange}/>
-      <button disabled={busy} onClick={() => onRemove(device)}>Remove display</button>
-    </> : <>
       <BoardPreview profile={profile} device={device} caption={selected.title + ' · board ' + (active + 1) + ' of ' + boards.length}/>
       <div className="device-quick-controls">
         <button disabled={busy || boards.length < 2} onClick={() => command('view', boards[(active+1)%boards.length].id)}><Icon name="Switch"/>Next board</button>
@@ -156,7 +136,7 @@ function DeviceDetail({ device, profile, displays, busy, message, onBack, onChan
         {fullWidgets.map(widget => <button key={widget.id} onClick={async () => { if (await command('view',widget.id)) setPanel(''); }}>{widget.label}</button>)}</div>}
       {panel === 'dimness' && <form className="device-sheet" onSubmit={async event => {
         event.preventDefault();
-        if (await onSaveProfile({...profile, sleep:{ ...defaultSleep, ...profile.sleep, dimness }})) setPanel('');
+        if (await onChange({type:'appearance', ids:[device.id], settings:{sleep:{ ...defaultSleep, ...profile.sleep, dimness }}})) setPanel('');
       }}><label>Night clock dimness · {dimness}%<input type="range" min="0" max="90" step="5" value={dimness} onChange={e => setDimness(Number(e.target.value))}/></label>
         <button className="primary" disabled={busy}>Save dimness</button></form>}
       <section className="device-boards"><header><h2>Boards</h2><span>{boards.length > 1 ? 'Rotate every ' + profile.seconds + ' sec' : 'One board'}</span></header>
@@ -168,7 +148,6 @@ function DeviceDetail({ device, profile, displays, busy, message, onBack, onChan
         {device.lastSeen && <p>Last check-in · {dateLabel(device.lastSeen)}</p>}
         {device.actions?.length > 0 && <ul className="device-action-status">{device.actions.map(a => <li key={a.kind}>{actionLabel(a)} · {a.status}</li>)}</ul>}
       </details>
-    </>}
   </section>;
 }
 
@@ -194,6 +173,10 @@ export default function DeviceManager({ onAccessChange, displays, startOpen = fa
       const outcome = change.type === 'action' ? 'Action queued' : 'Saved changes';
       setMessage((finished ? outcome + ' for ' + finished + (finished === 1 ? ' device.' : ' devices.') : '')
         + (unavailable ? ' ' + unavailable + (unavailable === 1 ? ' device is unavailable.' : ' devices are unavailable.') : ''));
+      if (finished && change.type === 'appearance') {
+        setAccount(current => ({...current, devices:current.devices.map(device => change.ids.includes(device.id)
+          ? {...device, appearance:{...device.appearance, ...change.settings}} : device)}));
+      }
       if (finished && change.type === 'edit') setRoom('');
       return finished > 0;
     } catch (error) {
@@ -232,8 +215,8 @@ export default function DeviceManager({ onAccessChange, displays, startOpen = fa
   const device = devices.find(item => item.id === detail);
   const profile = device && displays.find(p => p.id === (device.profileId || 'default'));
   if (detail && !startOpen) {
-    if (device && profile) return <DeviceDetail key={device.id} device={device} profile={profile} displays={displays} busy={busy}
-      message={message || loadError} onBack={() => setDetail('')} onChange={changeDevices} onEditProfile={onEditProfile}
+    if (device && profile) return <DeviceDetail key={device.id} device={device} profile={{...profile,...device.appearance}} displays={displays} busy={busy}
+      message={message || loadError} onBack={() => setDetail('')} onChange={changeDevices} onEditProfile={onEditProfile && ((_, boardId) => onEditProfile(profile, boardId))}
       onSaveProfile={onSaveProfile} onRemove={remove}/>;
     return <div className="device-sheet"><p role="status">{loadError || (account ? 'This display is no longer available.' : 'Loading display…')}</p>
       <button onClick={() => setDetail('')}>Back to displays</button></div>;
@@ -246,7 +229,7 @@ export default function DeviceManager({ onAccessChange, displays, startOpen = fa
     {!account && !loadError && <p role="status">Loading displays…</p>}
     {message && <p className="planner-message" role="status">{message}</p>}
     {account && <>
-      {startOpen ? account.available ? <ScanTv startOpen displays={displays} onApproved={() => { setRefresh(r => r+1); onPaired?.(); }} onAccessChange={onAccessChange}/>
+      {startOpen ? account.available ? <ScanTv startOpen onClose={() => setDetail('')} displays={displays} onApproved={() => { setRefresh(r => r+1); onPaired?.(); }} onAccessChange={onAccessChange}/>
         : <p>Device pairing is unavailable on this server.</p> : <>
         {!devices.length && <div className="device-empty"><Icon name="Displays" size={40}/><h3>No paired displays</h3>
           <p>{account.available ? 'Open Home Display on your screen, then scan its pairing code.' : 'Device pairing is unavailable on this server.'}</p>
@@ -262,7 +245,7 @@ export default function DeviceManager({ onAccessChange, displays, startOpen = fa
             {bulk && <label className="device-select"><input type="checkbox" checked={selection.includes(device.id)}
               aria-label={'Select ' + device.name} onChange={event => setSelection(ids => event.target.checked ? [...ids,device.id] : ids.filter(id => id !== device.id))}/></label>}
             <button className="device-list-row" aria-label={'Open ' + device.name} onClick={() => { setMessage(''); setDetail(device.id); }}>
-              <MiniBoard profile={assigned}/><span><strong>{device.name}</strong><DeviceStatus device={device}/><small>{[device.room,assigned?.name].filter(Boolean).join(' · ')}</small></span><Icon name="Arrow" size={18}/></button>
+              <MiniBoard profile={{...assigned,...device.appearance}}/><span><strong>{device.name}</strong><DeviceStatus device={device}/><small>{[device.room,assigned?.name].filter(Boolean).join(' · ')}</small></span><Icon name="Arrow" size={18}/></button>
             {bulk && device.actions?.length > 0 && <ul className="device-action-status">{device.actions.map(a => <li key={a.kind}>{actionLabel(a)} · {a.status}</li>)}</ul>}
           </li>;
         })}</ul>

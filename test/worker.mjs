@@ -225,6 +225,16 @@ if (process.argv[2] === 'serve') {
   const reassigned = await sync(ipad, { screen: 'default', profile: 'default', since: ipadBoard.revision });
   assert.equal(reassigned.revision, ipadBoard.revision);
   assert.equal(reassigned.screen.id, 'night');
+  const appearance = {type:'appearance', ids:[kitchen.deviceId], settings:{brightness:75,theme:'garden',touch:'view'}};
+  assert.equal((await updateDevices(appearance)).status,200);
+  assert.equal((await updateDevices({...appearance,settings:{views:['photos']}})).status,400);
+  const changed = await sync(kitchen,{profile:'night',since:kitchenBoard.revision});
+  assert.equal(changed.screen.brightness,75);
+  assert.equal(changed.screen.touch,'view');
+  assert.equal((await sync(kitchen,{profile:'night',since:changed.revision,appearanceRevision:changed.appearanceRevision})).unchanged,true);
+  assert.equal((await sync(ipad,{})).screen.theme,profile.theme);
+  const devicePreview = await (await api(origin,'display-preview?device='+kitchen.deviceId,'GET',undefined,plannerCookie)).json();
+  assert.equal(devicePreview.screen.theme,'garden');
   const saved = await getPlanner();
   assert.equal((await api(origin, 'planner', 'PUT', { ...saved, displays: initial.displays }, plannerCookie)).status, 409);
   await updateDevices({ type: 'edit', ids: [kitchen.deviceId], name: 'Kitchen TV', room: 'Kitchen' });

@@ -65,7 +65,7 @@ export function mergeLists(current, candidate, member) {
   if (member) {
     if (JSON.stringify(current.people) !== JSON.stringify(candidate.people)) return null;
     // Members can compose boards inside profiles. Only an operator can manage the device settings.
-    const deviceFields = ({ views, customViews, widgets, ...device }) => device;
+    const deviceFields = ({ views, customViews, widgets, familyTiles, ...device }) => device;
     if (JSON.stringify(current.displays.map(deviceFields)) !== JSON.stringify(candidate.displays.map(deviceFields))) return null;
   }
   return { lists, tasks, events };

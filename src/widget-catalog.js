@@ -1,3 +1,4 @@
+import { citiesFitSize } from './widgets/clock/capacity.js';
 import { boardFits, validPosition } from './board-layout.js';
 import * as registrations from './widget-packages.js';
 import { validateManifest, validWidgetSettings } from './widget-manifest.js';
@@ -23,6 +24,7 @@ export const compatibleModes = {
 
 export function allowedSizes(widget) {
   const spec = widgetCatalog[widget.type];
+  if (widget.type === 'clock') return spec.sizes.filter(size => citiesFitSize(widget.settings, size));
   return compatibleModes[widget.type]?.[widget.settings?.mode || spec.settings.mode?.default] || spec.sizes;
 }
 

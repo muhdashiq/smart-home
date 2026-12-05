@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { householdDate, householdRequest } from './household';
 import { findTheme, defaultTheme } from './themes';
+import { viewOptions } from './display-settings';
 import './companion.css';
 
 const paths = {
   Home: 'M3 10.5 12 3l9 7.5v9.3a1 1 0 0 1-1 1h-5.5v-6.5h-5v6.5H4a1 1 0 0 1-1-1z',
   Displays: 'M3 4.5h18v13H3z M8 21h8 M12 17.5V21',
-  Content: 'M5 3.5h11l3 3v14H5z M8.5 10h7 M8.5 14h7',
+  Content: 'M8 6h13 M8 12h13 M8 18h13 M3.5 6h.01 M3.5 12h.01 M3.5 18h.01',
   Household: 'M15 20v-2a5 5 0 0 0-10 0v2 M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7 M17 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5',
+  Lock: 'M6 11h12v9H6z M8 11V8a4 4 0 0 1 8 0v3',
   Scan: 'M3 8V4h5 M16 4h5v4 M21 16v4h-5 M8 20H3v-4 M7 12h10',
   Add: 'M12 5v14 M5 12h14',
   Calendar: 'M3.5 6h17v15h-17z M3.5 10.5h17 M8 3v6 M16 3v6',
@@ -27,8 +29,8 @@ export function Icon({ name, size = 22 }) {
 export const tabSections = {
   Home: ['home'],
   Displays: ['displays', 'layouts', 'scan'],
-  Content: ['events', 'tasks', 'shopping', 'trips', 'photos'],
-  Household: ['people', 'account'],
+  Content: ['content', 'events', 'tasks', 'shopping', 'trips', 'photos'],
+  Household: ['household', 'people', 'account'],
 };
 
 export function deviceOnline(device) {
@@ -52,9 +54,9 @@ export function MiniBoard({ profile }) {
   </span>;
 }
 
-export function CompanionFrame({ section, title, subtitle, select, onScan, authenticated, disabled, hideHeader, children }) {
+export function CompanionFrame({ section, title, subtitle, select, onScan, authenticated, disabled, hideHeader, editor, children }) {
   const current = Object.keys(tabSections).find(tab => tabSections[tab].includes(section)) || 'Home';
-  return <main className={'planner companion' + (!authenticated ? ' companion-entry' : '')}>
+  return <main className={'planner companion' + (!authenticated ? ' companion-entry' : '') + (editor ? ' comp-board-editing' : '')}>
     <div className="comp-rail">
       <a className="comp-brand" href="/planner" aria-label="Home Display Companion"><i><Icon name="Brand" size={23}/></i>Home Display</a>
       {authenticated && <nav className="comp-nav" aria-label="Main">{Object.entries(tabSections).map(([tab, keys]) =>
@@ -108,10 +110,10 @@ export function CompanionHome({ state, select, add, openDevice, openProfile, onA
   const devices = account?.devices || [];
   const now = new Date();
   const today = householdDate(undefined, now);
-  const events = state.events.filter(e => e.startAt && householdDate(undefined, new Date(e.startAt)) === today)
+  const events = state.events.filter(e => e.visibility !== 'private' && e.showOnDisplay !== false && e.startAt && householdDate(undefined, new Date(e.startAt)) === today)
     .sort((a,b) => a.startAt.localeCompare(b.startAt));
   const list = state.lists.find(item => item.id === 'family') || state.lists[0];
-  const openItems = state.tasks.filter(item => item.listId === list?.id && !item.completedAt).length;
+  const openItems = state.shopping.filter(item => item.showOnDisplay === true && item.visibility !== 'private' && !item.completedAt).length;
   const [night, setNight] = useState(false);
   const [nightId, setNightId] = useState('');
   const [sending, setSending] = useState(false);
@@ -133,18 +135,21 @@ export function CompanionHome({ state, select, add, openDevice, openProfile, onA
     <MiniBoard profile={profile}/><strong>{label}</strong>{secondary}
   </button>;
   return <div className="comp-home">
-    <section><div className="comp-section-title"><h2>{devices.length || account?.available ? 'Your displays' : 'Your boards'}</h2>
-      <button className="comp-link" onClick={() => select(manage ? 'displays' : 'layouts')}>View all <Icon name="Arrow" size={15}/></button></div>
+    <section><div className="comp-section-title"><h2>{manage ? 'Displays' : 'Board layouts'}</h2>
+      <button className="comp-link" onClick={() => select(manage ? 'displays' : 'layouts')}>{manage ? devices.length + ' paired' : state.displays.length + ' layouts'}</button></div>
       {loadError && <p role="status" className="planner-message">{loadError}</p>}
-      <div className="comp-display-strip">{devices.length ? devices.map(device => card(
-        state.displays.find(p => p.id === (device.profileId || 'default')), device.name, <DeviceStatus device={device}/>, () => openDevice(device.id), device.id))
-        : account?.available ? <button className="comp-empty-device" onClick={() => select('scan')}><Icon name="Scan"/>Pair your first display</button>
+      <div className="comp-display-strip">{manage ? devices.length ? devices.map(device => {
+        const profile = {...state.displays.find(p => p.id === (device.profileId || 'default')), ...device.appearance};
+        const board = device.view || profile?.views?.[0] || 'family';
+        const title = profile?.customViews?.find(v => v.id === board)?.name || viewOptions.find(([id]) => id === board)?.[1] || 'Board';
+        return card(profile, device.name, <span className={'comp-status' + (deviceOnline(device) ? ' online' : '')}>{title} · {findTheme(profile?.theme || defaultTheme)?.name}</span>, () => openDevice(device.id), device.id);
+      }) : <button className="comp-empty-device" onClick={() => select('scan')}><Icon name="Scan"/>Pair your first display</button>
         : state.displays.map(profile => card(profile, profile.name, <span>Board layout</span>, () => openProfile(profile), profile.id))}</div>
     </section>
-    <section><div className="comp-section-title"><h2>Quick actions</h2></div><div className="comp-quick">
+    <section aria-label="Quick actions"><div className="comp-quick">
       <button onClick={() => add('tasks', list)}><Icon name="Add"/>Add to list</button>
       <button onClick={() => add('events')}><Icon name="Calendar"/>Add event</button>
-      {manage && devices.length > 0 && <button onClick={() => { setNight(!night); setNotice(''); }} aria-expanded={night}><Icon name="Night"/>Night mode</button>}
+      {manage && <button disabled={!devices.length} onClick={() => { setNight(!night); setNotice(''); }} aria-expanded={night}><Icon name="Night"/>Night mode</button>}
     </div>
     {night && <form className="edit-form" onSubmit={startNight}><label>Display for night mode
       <select value={devices.some(d => d.id === nightId) ? nightId : devices[0]?.id || ''} onChange={e => setNightId(e.target.value)}>
@@ -152,11 +157,10 @@ export function CompanionHome({ state, select, add, openDevice, openProfile, onA
       <div className="form-actions"><button className="primary" disabled={sending || !devices.length}>Start for 30 minutes</button>
         <button type="button" disabled={sending} onClick={() => setNight(false)}>Cancel</button></div></form>}
     {notice && <p role="status" className="planner-message">{notice}</p>}</section>
-    <section><div className="comp-section-title"><h2>Today</h2><span>{now.toLocaleDateString(undefined, {month:'short',day:'numeric'})}</span></div>
-      <div className="comp-today">{events.length ? events.map(event => <button key={event.id} onClick={() => select('events')}>
-        <time dateTime={event.startAt}>{new Date(event.startAt).toLocaleTimeString(undefined, {hour:'numeric',minute:'2-digit'})}</time>
-        <strong>{event.title}</strong><Icon name="Arrow" size={16}/></button>) : <p>No events scheduled today.</p>}
-        <button onClick={() => select('tasks')}><span className="comp-count">{openItems}</span><strong>{openItems === 1 ? 'item' : 'items'} on {list?.title}</strong><Icon name="Arrow" size={16}/></button>
-      </div></section>
+    <section className="comp-today"><div className="comp-section-title"><h2>Today</h2><span>On shared displays</span></div>{events.length ? events.map(event => <button key={event.id} onClick={() => select('events')}>
+        <time dateTime={event.startAt}>{new Date(event.startAt).toLocaleTimeString(undefined, {hour:'2-digit',minute:'2-digit',hour12:false})}</time>
+        <strong>{event.title}</strong><i className="comp-event-dot" aria-hidden="true"/></button>) : <p>No shared events today.</p>}
+        <button onClick={() => select('shopping')}><span className="comp-count">{openItems}</span><strong>{openItems === 1 ? 'item' : 'items'} on Groceries</strong><Icon name="Arrow" size={16}/></button>
+      </section>
   </div>;
 }

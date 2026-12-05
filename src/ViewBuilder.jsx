@@ -3,6 +3,7 @@ import { householdRequest } from './household';
 import { widgetCatalog } from './widget-catalog';
 import { viewOptions } from './display-settings';
 import DraftPreview from './DraftPreview';
+import SpatialEditor from './SpatialEditor';
 import WidgetLibrary from './WidgetLibrary';
 import { availablePositions, boardFits, placeWidgets } from './board-layout';
 import { makeBoard, templates } from './board-templates';
@@ -39,7 +40,7 @@ function WidgetSettings({ widget, accounts, edit, fits, lists }) {
   </>;
 }
 
-export default function ViewBuilder({ draft, onChange, todayOptions, invalidView, lists = [], initialView }) {
+export default function ViewBuilder({ draft, onChange, todayOptions, invalidView, lists = [], assigned = [], initialView }) {
   const custom = draft.customViews || [];
   const [active, setActive] = useState(initialView || draft.views[0]);
   const [expanded, setExpanded] = useState(null);
@@ -164,6 +165,8 @@ export default function ViewBuilder({ draft, onChange, todayOptions, invalidView
       <button className="back-views" type="button" onClick={() => {
         setMobileDetail(false); setMode('edit'); focus('#select-' + active);
       }}>Back to views</button>
+      {mode === 'spatial' && <SpatialEditor profile={draft} boardId="family" lists={lists} assigned={assigned}
+        onCancel={() => setMode('edit')} onDone={next => { onChange(next); setMode('edit'); return true; }}/>}
       {mode === 'preview' && <DraftPreview accounts={accounts} draft={draft} view={view || active} onBack={backToEdit}
         onEditWidget={id => selectView(active, id)} />}
       {mode === 'library' && <WidgetLibrary viewName={name} onBack={backToEdit} onAdd={addWidget} lists={lists} fits={widget => fits([...view.widgets, widget])} />}
@@ -175,7 +178,7 @@ export default function ViewBuilder({ draft, onChange, todayOptions, invalidView
               onClick={() => setMode('library')}>Add widget</button>}
           </div>
         </header>
-        {active === 'family' && <p className="planner-muted">Local time, world clocks, weather, schedule and shared lists.</p>}
+        {active === 'family' && <button type="button" onClick={() => setMode('spatial')}>Edit Family hub</button>}
         {active === 'today' && todayOptions}
         {active === 'tasks' && <p className="planner-muted">Shows household tasks due today or earlier.</p>}
         {active === 'photos' && <p className="planner-muted">Shows photos from the household album.</p>}

@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { defaultScreen, defaultSleep, displayPath, rotationOptions, validSleep, viewOptions, widgetOptions } from './display-settings';
 import { householdRequest } from './household';
 import { upgradeDisplayInstances } from './widget-catalog';
+import SpatialEditor from './SpatialEditor';
 import ViewBuilder from './ViewBuilder';
 import SleepClock from './SleepClock';
 import { findCities } from './weather';
@@ -147,7 +148,7 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, li
       </div>
     </div>
     {validation && <p className="planner-message" role="status">{validation}</p>}
-    <ViewBuilder initialView={initialView} lists={lists} draft={draft} onChange={setDraft} invalidView={invalidView}
+    <ViewBuilder assigned={assigned} initialView={initialView} lists={lists} draft={draft} onChange={setDraft} invalidView={invalidView}
       todayOptions={<OptionList label="Today widgets" options={widgetOptions} selected={draft.widgets} onChange={value => update('widgets', value)} />} />
     {!member && <details className="profile-settings"><summary>Profile settings</summary>
     <div className="form-grid">
@@ -211,7 +212,16 @@ export default function DisplayManager({ displays, editing, setEditing, busy, on
       window.clearInterval(timer);
     };
   }, [member]);
-  const assignedTo = (id) => devices.filter(({ profileId }) => profileId === id);
+  const assignedTo = id => devices.filter(device => (device.profileId || defaultScreen.id) === id);
+  const directBoard = initialView === 'family' || editing?.customViews?.some(view => view.id === initialView && view.layout === 'board');
+  if (editing && directBoard) return <SpatialEditor key={editing.id + ':' + initialView}
+    profile={editing} boardId={initialView} assigned={assignedTo(editing.id)} lists={lists} busy={busy}
+    onCancel={() => setEditing(null)} onDone={async screen => {
+      const saved = await onSave(screen);
+      if (saved) setEditing(null);
+      return saved;
+    }}/>;
+
 
   return <>
 

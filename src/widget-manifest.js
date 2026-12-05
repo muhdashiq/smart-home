@@ -41,11 +41,19 @@ export function validateManifest(manifest) {
 
 function validField(field) {
   if (field.type === 'boolean') return typeof field.default === 'boolean';
-  return field.type === 'choice' && list(field.options, item => typeof item === 'string' && item.length > 0 && item.length <= 80)
-    && field.options.includes(field.default);
+  if (!list(field.options, item => typeof item === 'string' && item.length > 0 && item.length <= 80)) return false;
+  if (field.type === 'choiceList') return Number.isInteger(field.maxItems) && field.maxItems > 0
+    && field.maxItems <= field.options.length && validValue(field,field.default);
+  return field.type === 'choice' && field.options.includes(field.default);
 }
 
-export function validWidgetSettings(values, schema) {
-  return values === undefined || (record(values) && Object.entries(values).every(([key, value]) =>
-    Object.hasOwn(schema, key) && (schema[key].type === 'boolean' ? typeof value === 'boolean' : schema[key].options.includes(value))));
+function validValue(field,value) {
+  if (field.type === 'boolean') return typeof value === 'boolean';
+  if (field.type === 'choiceList') return list(value, item => field.options.includes(item), 0) && value.length <= field.maxItems;
+  return field.options.includes(value);
+}
+
+export function validWidgetSettings(values,schema) {
+  return values === undefined || (record(values) && Object.entries(values).every(([key,value]) =>
+    Object.hasOwn(schema,key) && validValue(schema[key],value)));
 }

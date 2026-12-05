@@ -1,3 +1,4 @@
+import { validFamilyTiles } from './family-tiles.js';
 import { validCustomViews } from './widget-catalog.js';
 
 import { defaultTheme, findTheme } from './themes.js';
@@ -11,7 +12,7 @@ export const widgetOptions = [
   ['event', 'Next family event'], ['forecast', 'Upcoming weather'],
 ];
 
-export const rotationOptions = [10, 15, 25, 45, 60];
+export const rotationOptions = [10, 15, 25, 45, 60, 300, 600];
 export const sleepColors = { red: '#e85757', amber: '#e4a34d' };
 export const clockFormats = ['12', '24'];
 export const defaultSleep = { enabled: false, start: '22:30', end: '06:30', color: 'red', dimness: 0 };
@@ -88,7 +89,9 @@ export function validScreen(screen) {
   return Boolean(screen && isDisplayId(screen.id)
     && typeof screen.name === 'string' && screen.name.trim().length > 0 && screen.name.length <= 80
     && (screen.customViews === undefined || validCustomViews(screen.customViews))
+    && validFamilyTiles(screen.familyTiles, screen.customViews)
     && validOptions(screen.views, [...viewOptions, ...(screen.customViews || []).map(view => [view.id, view.name])]) && validOptions(screen.widgets, widgetOptions)
+    && (screen.brightness === undefined || Number.isInteger(screen.brightness) && screen.brightness >= 10 && screen.brightness <= 100)
     && rotationOptions.includes(screen.seconds) && typeof screen.large === 'boolean'
     && (screen.theme === undefined || findTheme(screen.theme))
     && (screen.touch === undefined || ['full', 'view', 'off'].includes(screen.touch))

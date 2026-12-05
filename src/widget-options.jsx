@@ -17,7 +17,11 @@ export default function WidgetOptions({ widget, edit, fits = () => true, lists =
       {widget.listId && !lists.some(list => list.id === widget.listId) && <option value={widget.listId}>Saved list</option>}
       {lists.filter(list => list.visibility === 'family').map(list => <option key={list.id} value={list.id}>{list.title}</option>)}
     </select></label>}
-    {Object.entries(spec.settings).map(([key, field]) => field.type === 'boolean' ?
+    {Object.entries(spec.settings).filter(([key])=>widget.type !== 'clock' || !['cities','city','accent','dayNight'].includes(key)).map(([key, field]) => field.type === 'choiceList' ?
+      <label key={key}>{field.label}<select multiple aria-label={field.label} value={settings[key] || []} onChange={event =>
+        set(key,Array.from(event.target.selectedOptions,option=>option.value).slice(0,field.maxItems))}>
+        {field.options.map(option=><option key={option}>{option}</option>)}</select></label> :
+      field.type === 'boolean' ?
       <label className="check-label" key={key}><input type="checkbox" checked={settings[key] ?? field.default}
         onChange={e => set(key,e.target.checked)} />{field.label}</label> :
       <label key={key}>{field.label}<select aria-label={field.label} value={settings[key] ?? field.default} onChange={e => {

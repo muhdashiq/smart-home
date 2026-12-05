@@ -1,4 +1,5 @@
 import { CompanionFrame, CompanionHome, tabSections } from './Companion';
+import { CompanionContent, CompanionHousehold } from './CompanionCollections';
 import { subscribeChanges } from './live-changes';
 import TaskLists, { MemberAccess } from './TaskLists';
 import { dateLabel, wallTime } from './date-time';
@@ -243,6 +244,8 @@ export default function Planner({ prepare = false }) {
   const [initialBoard, setInitialBoard] = useState('');
   const [editing, setEditing] = useState(null);
   const [editingDisplay, setEditingDisplay] = useState(null);
+  const returnDevice = useRef('');
+  const [calendarScope, setCalendarScope] = useState('');
   const revision = useRef(-1);
   const loadGeneration = useRef(0);
   const [expandedTrip, setExpandedTrip] = useState('');
@@ -442,6 +445,8 @@ export default function Planner({ prepare = false }) {
   }
 
   function selectSection(key, updateUrl = true) {
+    returnDevice.current = '';
+    setCalendarScope('');
     if (!prepare && updateUrl && location.hash !== '#' + key) history.pushState(null, '', location.pathname + '#' + key);
     setDeviceId('');
     setInitialBoard('');
@@ -456,6 +461,7 @@ export default function Planner({ prepare = false }) {
 
   function openProfile(profile, boardId) {
     selectSection('layouts');
+    returnDevice.current = deviceId;
     setInitialBoard(boardId || '');
     setEditingDisplay(profile);
   }
@@ -463,7 +469,8 @@ export default function Planner({ prepare = false }) {
 
   const personName = (id) => state.people.find((person) => person.id === id)?.name;
   const rows = state?.[section]
-    ?.filter((row) => section !== 'tasks' || (row.listId === activeList?.id && (!myTasks || !actor || row.personId === actor)))
+    ?.filter(row => section !== 'events' || !calendarScope || (row.visibility === 'private') === (calendarScope === 'private'))
+    .filter((row) => section !== 'tasks' || (row.listId === activeList?.id && (!myTasks || !actor || row.personId === actor)))
     .sort((first, second) =>
     Number(Boolean(first.completedAt)) - Number(Boolean(second.completedAt))
     || (first.startAt || first.due || first.startDate || '').localeCompare(second.startAt || second.due || second.startDate || ''));
@@ -526,7 +533,7 @@ export default function Planner({ prepare = false }) {
           {!prepare && <>{personControls}{memberAccess}{appearance}<a className="comp-action-link" href="/prepare/">Open Prepare</a></>}
           {!state.member && <TodoistAccounts />}</>
           : boardSection ? <DisplayManager initialView={initialBoard} lists={state.lists} member={state.member} displays={state.displays} editing={editingDisplay}
-          setEditing={setEditingDisplay} busy={busy} onSave={(screen) => saveRow('displays', screen)}
+          setEditing={profile => { if (!profile && returnDevice.current) openDevice(returnDevice.current); else setEditingDisplay(profile); }} busy={busy} onSave={(screen) => saveRow('displays', screen)}
           onRemove={(screen) => save('displays', state.displays.filter(({ id }) => id !== screen.id))} />
           : section === 'photos' ? <Photos photos={state.photos} busy={busy} onAdd={(photo) => saveRow('photos', photo)}
           onRemove={remove} onError={setMessage} /> : <>
@@ -619,10 +626,10 @@ export default function Planner({ prepare = false }) {
   </main>;
 
   const tab = Object.keys(tabSections).find(label => tabSections[label].includes(section)) || 'Home';
-  const labels = { ...Object.fromEntries(sections), displays: 'Paired displays', layouts: 'Board layouts', people: 'People' };
+  const labels = { content: 'Content overview', household: 'Household overview', ...Object.fromEntries(sections), displays: 'Paired displays', layouts: 'Board layouts', people: 'People' };
   const unlocked = access === 'unlocked';
   const now = new Date();
-  const greet = now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
+  const greet = now.getHours() < 12 ? 'Morning' : now.getHours() < 18 ? 'Afternoon' : 'Evening';
   const name = unlocked && actor && personName(actor)?.split(' ')[0];
   const title = !unlocked ? 'Home Display' : section === 'home' ? greet + (name ? ', ' + name : '') : tab;
   const subtitle = !unlocked ? 'Companion' : 'Our home · ' + now.toLocaleDateString(undefined, { weekday: 'long' });
@@ -632,20 +639,26 @@ export default function Planner({ prepare = false }) {
     setDeviceId(id);
   };
   const detail = unlocked && section === 'displays' && !state.member && Boolean(deviceId);
-  return <CompanionFrame section={section} title={title} subtitle={subtitle} authenticated={unlocked} hideHeader={detail}
+  const landing = section === 'content' || section === 'household';
+  const editor = section === 'layouts' && Boolean(initialBoard && editingDisplay);
+  const addContent = (key, list) => {
+    selectSection(key);
+    if (list) setListId(list.id);
+    setEditing(list ? { listId: list.id } : {});
+  };
+  return <CompanionFrame section={section} title={title} subtitle={subtitle} authenticated={unlocked} hideHeader={detail || landing || editor} editor={editor}
     disabled={busy} select={selectSection} onScan={unlocked && !state.member && ['Home','Displays'].includes(tab) && section !== 'scan' ? () => selectSection('scan') : null}>
     {sessionControls}
     {unlocked && <>
-      {tab !== 'Home' && !detail && !(tab === 'Displays' && state.member) && <nav className="comp-subnav" aria-label={tab + ' sections'}>
+      {tab !== 'Home' && !detail && !landing && !editor && !(tab === 'Displays' && state.member) && <nav className="comp-subnav" aria-label={tab + ' sections'}>
         {tabSections[tab].filter(key => key !== 'scan' && !(key === 'displays' && state.member)).map(key =>
           <button key={key} disabled={busy} aria-current={key === section ? 'page' : undefined}
             onClick={() => selectSection(key)}>{labels[key]}</button>)}</nav>}
       {section === 'home' ? <CompanionHome state={state} select={selectSection} openDevice={openDevice}
-        openProfile={openProfile} onAccessChange={clearSession} add={(key, list) => {
-          selectSection(key);
-          if (list) setListId(list.id);
-          setEditing(list ? { listId: list.id } : {});
-        }} />
+        openProfile={openProfile} onAccessChange={clearSession} add={addContent} />
+        : section === 'content' ? <CompanionContent state={state} busy={busy} save={save} create={addContent}
+          openList={id => { selectSection('tasks'); setListId(id); }} select={(key, scope) => { selectSection(key); if (scope) setCalendarScope(scope); }}/>
+        : section === 'household' ? <CompanionHousehold state={state} select={selectSection} addPerson={() => addContent('people')}/>
         : !boardSection && ['displays','scan'].includes(section) ? state.member ? <p>Use a household operator code to manage devices.</p>
           : <div className="comp-devices"><DeviceManager key={section} initialId={deviceId} onOpenDevice={openDevice} onScan={() => selectSection('scan')} startOpen={section === 'scan'}
             displays={state.displays} onSaveProfile={profile => saveRow('displays', profile)} onEditProfile={openProfile} onPaired={() => { selectSection('displays'); load(); }} onAccessChange={clearSession}/></div>

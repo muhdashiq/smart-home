@@ -1,6 +1,7 @@
+import { packageBoards } from '../src/profile-boards.js';
 import { makeBoard } from '../src/board-templates.js';
 import { changeDisplayedTask } from './display-check.js';
-import { defaultScreen } from '../src/display-settings.js';
+import { defaultScreen, validScreen } from '../src/display-settings.js';
 import { ListMembers, memberKey, validMemberCode } from './list-members.js';
 import { mergeLists, plannerView } from './task-lists.js';
 import { TodoistConnections, widgetConnection } from './todoist.js';
@@ -31,6 +32,13 @@ function validDeviceId(id) {
 }
 
 function deviceChange(body) {
+  if (body?.type === 'appearance') {
+    const patch = body.settings;
+    const fields = ['theme','brightness','seconds','sleep','burnIn','touch'];
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch) || !Object.keys(patch).length
+      || !Object.keys(patch).every(key => fields.includes(key)) || !validScreen({...defaultScreen, ...patch})) return null;
+    return {type:'appearance', settings:patch};
+  }
   if (body?.type === 'assign' && isDisplayId(body.profileId)) return { type: 'assign', profileId: body.profileId };
   if (body?.type === 'edit' && body.ids.length === 1 && typeof body.name === 'string'
     && body.name.trim() && body.name.trim().length <= 60 && typeof body.room === 'string' && body.room.trim().length <= 60) {
@@ -55,6 +63,7 @@ function displayReport(body) {
     since: Number.isSafeInteger(body?.since) ? String(body.since) : null,
     bookmark: isDisplayId(body?.screen) ? body.screen : 'default',
     profile: isDisplayId(body?.profile) ? body.profile : null,
+    appearanceRevision: Number.isSafeInteger(body?.appearanceRevision) ? body.appearanceRevision : 0,
     photoOverride: body?.photoOverride === true,
     build: typeof body?.build === 'string' && /^[a-zA-Z0-9._-]{1,64}$/.test(body.build) ? body.build : null,
     mode: ['awake', 'sleep'].includes(body?.mode) ? body.mode : null,
@@ -216,6 +225,10 @@ export const householdService = Base => class extends Base {
       room TEXT NOT NULL DEFAULT '', profile_id TEXT, last_seen INTEGER,
       build TEXT, reported_mode TEXT, reported_view TEXT
     )`);
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS device_appearance (
+      device_id TEXT PRIMARY KEY REFERENCES display_devices(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL, settings TEXT NOT NULL
+    )`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS display_device_actions (
       device_id TEXT REFERENCES display_devices(id) ON DELETE CASCADE,
       kind TEXT, id TEXT NOT NULL, value TEXT NOT NULL, expires INTEGER NOT NULL,
@@ -330,7 +343,7 @@ export const householdService = Base => class extends Base {
       if (receipt && receipt.task !== input.id) return false;
       if (receipt && (receipt.completed === 0 || input.completed)) return true;
       const state = this.read();
-      if (!changeDisplayedTask(state, row.profileId || 'default', input, deviceId, row.name, override?.value)) return false;
+      if (!changeDisplayedTask(state, row.profileId || 'default', input, deviceId, row.name, override?.value, row.appearance)) return false;
       this.store(state);
       sql.exec('INSERT OR REPLACE INTO display_checks VALUES (?, ?, ?, ?, ?)', deviceId, input.operation, input.id,
         Number(input.completed), now + 72 * 60 * 60 * 1000);
@@ -361,13 +374,14 @@ export const householdService = Base => class extends Base {
     const seconds = Math.floor(now / 1000);
     const sql = this.ctx.storage.sql;
     const devices = sql.exec(`SELECT d.id, d.name, d.connected, s.room, s.profile_id AS profileId,
-      s.last_seen AS lastSeen, s.build, s.reported_mode AS mode, s.reported_view AS view
+      a.settings AS appearance, s.last_seen AS lastSeen, s.build, s.reported_mode AS mode, s.reported_view AS view
       FROM display_devices d LEFT JOIN display_device_settings s ON s.device_id = d.id
+      LEFT JOIN device_appearance a ON a.device_id = d.id
       WHERE d.revoked = 0 AND d.expires > ? AND (d.connected = 1 OR d.pair_until > ?)
       ORDER BY d.added_at DESC, d.id`, seconds, seconds).toArray();
     const actions = sql.exec(`SELECT a.device_id AS deviceId, a.kind, a.value, a.expires, a.status
       FROM display_device_actions a JOIN display_devices d ON d.id = a.device_id WHERE d.revoked = 0 AND d.expires > ?`, seconds).toArray();
-    return devices.map((device) => ({ ...device, actions: actions.filter((action) => action.deviceId === device.id)
+    return devices.map((device) => ({ ...device, appearance:JSON.parse(device.appearance || '{}'), actions: actions.filter((action) => action.deviceId === device.id)
       .map(({ kind, value, status, expires }) => ({ kind, value, expires, status: status === 'pending' && expires <= now ? 'expired' : status })) }));
   }
 
@@ -386,15 +400,15 @@ export const householdService = Base => class extends Base {
     if (!actions.some(action => action.kind === 'view') && device.view && device.mode !== 'sleep') {
       actions.push({ kind: 'view', value: device.view, expires: Date.now() + 30000 });
     }
-    return { ...displayState(state, profileId, actions.some(action => action.kind === 'view' && action.value === 'photos')), actions };
+    return { ...displayState(state, profileId, actions.some(action => action.kind === 'view' && action.value === 'photos'), device.appearance), actions };
   }
 
   readDisplay(id, since) {
-    const device = this.ctx.storage.sql.exec(`SELECT s.profile_id AS profile FROM display_devices d LEFT JOIN display_device_settings s ON s.device_id = d.id
-      WHERE d.id = ? AND connected = 1 AND revoked = 0 AND expires > ?`, id, Math.floor(Date.now() / 1000)).toArray()[0];
+    const device = this.ctx.storage.sql.exec(`SELECT s.profile_id AS profile, a.settings AS appearance FROM display_devices d LEFT JOIN display_device_settings s ON s.device_id = d.id
+      LEFT JOIN device_appearance a ON a.device_id = d.id WHERE d.id = ? AND connected = 1 AND revoked = 0 AND expires > ?`, id, Math.floor(Date.now() / 1000)).toArray()[0];
     if (!device) return null;
-    const state = this.read(since);
-    return state ? displayState(state, device.profile || 'default') : { unchanged: true };
+    const state = this.read(device.appearance ? null : since);
+    return state ? displayState(state, device.profile || 'default', false, JSON.parse(device.appearance || '{}')) : { unchanged: true };
   }
 
   updateDevices(ids, change) {
@@ -408,12 +422,16 @@ export const householdService = Base => class extends Base {
         if (!device) return { id, status: 'unavailable' };
         if (change.kind === 'view' && customTarget(change.value)) {
           const profile = this.read().displays.find(item => item.id === (device.profile || 'default'));
-          const allowed = profile?.customViews?.some(board => board.id === change.value || board.widgets.some(widget => widget.id === change.value));
+          const allowed = packageBoards(profile).some(board => board.id === change.value || board.widgets.some(widget => widget.id === change.value));
           if (!allowed) return { id, status: 'unavailable' };
         }
         if (change.type === 'assign') {
           sql.exec(`INSERT INTO display_device_settings (device_id, profile_id) VALUES (?, ?)
             ON CONFLICT (device_id) DO UPDATE SET profile_id = excluded.profile_id`, id, change.profileId);
+        } else if (change.type === 'appearance') {
+          sql.exec(`INSERT INTO device_appearance(device_id, revision, settings) VALUES (?,1,?)
+            ON CONFLICT(device_id) DO UPDATE SET revision=revision+1, settings=json_patch(settings, excluded.settings)`,
+            id, JSON.stringify(change.settings));
         } else if (change.type === 'edit') {
           sql.exec('UPDATE display_devices SET name = ? WHERE id = ?', change.name, id);
           sql.exec(`INSERT INTO display_device_settings (device_id, room) VALUES (?, ?)
@@ -432,7 +450,8 @@ export const householdService = Base => class extends Base {
   syncDisplay(id, report) {
     const sql = this.ctx.storage.sql;
     const now = Date.now();
-    const device = sql.exec(`SELECT s.profile_id AS profileId FROM display_devices d
+    const device = sql.exec(`SELECT s.profile_id AS profileId, a.settings AS appearance, a.revision AS appearanceRevision FROM display_devices d
+      LEFT JOIN device_appearance a ON a.device_id = d.id
       LEFT JOIN display_device_settings s ON s.device_id = d.id
       WHERE d.id = ? AND d.connected = 1 AND d.revoked = 0 AND d.expires > ?`, id, Math.floor(now / 1000)).toArray()[0];
     if (!device) return null;
@@ -455,9 +474,10 @@ export const householdService = Base => class extends Base {
     const actions = sql.exec(`SELECT kind, id, value, expires FROM display_device_actions
       WHERE device_id = ? AND expires > ? AND (status = 'pending' OR (status = 'applied' AND kind != 'reload')) ORDER BY kind`, id, now).toArray();
     const photoOverride = actions.some(({ kind, value }) => kind === 'view' && value === 'photos');
-    const since = report.profile === profile && report.photoOverride === photoOverride ? report.since : null;
+    const appearanceRevision = device.appearanceRevision || 0;
+    const since = report.profile === profile && report.photoOverride === photoOverride && report.appearanceRevision === appearanceRevision ? report.since : null;
     const state = this.read(since);
-    return { ...(state ? displayState(state, profile, photoOverride) : { unchanged: true }), actions, photoOverride, canCheck: true, deviceId: id };
+    return { ...(state ? displayState(state, profile, photoOverride, JSON.parse(device.appearance || '{}')) : { unchanged: true }), actions, appearanceRevision, photoOverride, canCheck: true, deviceId: id };
   }
 
   read(since) {

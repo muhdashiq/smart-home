@@ -71,6 +71,7 @@ export function useDisplayBoard(screenId, report, preview = false, previewDevice
           try {
             result = await householdRequest('display-sync', 'POST', {
               screen: screenId, since: revision.current, profile: current.current?.board?.screen?.id,
+              appearanceRevision: current.current?.board?.appearanceRevision,
               photoOverride: current.current?.photoOverride, ...report.current,
             });
           } catch (error) {

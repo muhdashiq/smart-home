@@ -4,8 +4,11 @@ import { householdDate, householdRequest, makeId } from './household';
 import { queuedChecks, queueCheck } from './display-check-queue';
 import { useForecast } from './DisplayCards';
 import { HomeClock, WorldClock, TokyoClock, DateTile, WeatherTile } from './HubClockWeather';
+import { familyPlacement, familyTilesFor, isOriginalArrangement } from './family-tiles';
+import { WidgetTile } from './WidgetView';
 import { sampleWeather } from './weather';
 import './family-hub.css';
+import './family-overrides.css';
 
 const memberColors = ['#2458c6', '#b8432a', '#157a42', '#7047d6', '#80531c', '#006b78'];
 function memberColor(person) {
@@ -19,8 +22,9 @@ function memberDot(person) {
     {person?.name?.trim().charAt(0) || 'All'}</span>;
 }
 
-function Tile({ name, label, expanded, onExpand, children }) {
-  return <section className={'hub-tile hub-' + name + (expanded ? ' hub-expanded' : '')} aria-label={label}>
+function Tile({ name, label, expanded, onExpand, children, style, variant, size }) {
+  return <section className={'hub-tile hub-' + name + (expanded ? ' hub-expanded' : '')} style={style}
+    data-variant={variant} data-size={size} aria-label={label}>
     {children}
     {onExpand && <button type="button" className="hub-expand" aria-label={(expanded ? 'Close ' : 'Expand ') + label}
       aria-expanded={expanded} onClick={() => onExpand(expanded ? null : name)} />}
@@ -186,12 +190,9 @@ export default function FamilyHub({ board, now, timeZone, clockFormat, location,
     window.addEventListener('keydown',escape);
     return () => { clearTimeout(timer); window.removeEventListener('keydown',escape); };
   }, [expanded]);
-  function tile(name,label,children) {
-    const onExpand = touch !== 'off' ? value => {
-      if (value) origin.current = document.activeElement;
-      setExpanded(value);
-    } : null;
-    return <Tile key={name} name={name} label={label} expanded={expanded === name} onExpand={onExpand}>{children}</Tile>;
+  function toggle(name) {
+    if (name) origin.current = document.activeElement;
+    setExpanded(name);
   }
   const {forecast,status} = useForecast(location,demo,900);
   const weather = demo ? (board?.weather || sampleWeather(now)) : forecast?.data;
@@ -199,18 +200,46 @@ export default function FamilyHub({ board, now, timeZone, clockFormat, location,
   const openGroceries = groceryRows.filter(item => !item.completedAt);
   const rows = board?.sharedItems || board?.tasks || [];
   const checklistProps = {board,now,timeZone,screenId,deviceId,stale,canCheck:touch === 'full' && !demo && canCheck && Boolean(deviceId)};
-  const classes = ['family-hub',expanded ? 'has-expanded':'',board?.showcase ? 'hub-showcase':''].join(' ');
+  const tiles = familyTilesFor(board?.screen || {});
+  const original = isOriginalArrangement(tiles);
+  const worldSettings = tiles.find(tile => tile.native && tile.id === 'world')?.settings;
+  const context = { board, now, timeZone, clockFormat, location, demo, deviceId, canCheck: checklistProps.canCheck, stale };
+  const contents = {
+    clock: <HomeClock {...{now,timeZone,clockFormat,weather,location,board,worldSettings}}/>,
+    world: <WorldClock {...{now,timeZone,clockFormat}} settings={worldSettings} sampleTime={demo}/>,
+    weather: <WeatherTile {...{weather,status,location}}/>,
+    date: <DateTile {...{now,timeZone}} day={householdDate(timeZone,now)}/>,
+    agenda: <Agenda {...{board,now,timeZone,clockFormat}}/>,
+    groceries: groceryRows.length || !rows.length ? <Groceries rows={groceryRows} people={board?.people || []}/>
+      : <Checklist {...checklistProps} expanded={expanded === 'groceries'}/>,
+    tokyo: <TokyoClock {...{now,clockFormat}} settings={worldSettings}/>,
+    'grocery-count': <><h2>Groceries</h2><strong>{openGroceries.length}</strong><span>to get{openGroceries[0] && ' · '+openGroceries[0].title+' next'}</span></>,
+    list: <Checklist {...checklistProps} chores title="Chores this week" limit={8} expanded={expanded === 'list'}/>,
+  };
+  const labels = { clock:'Local clock',world:'World clock',weather:'Weather',date:'Date',agenda:'Family calendar',
+    groceries:groceryRows.length || !rows.length ? 'Groceries' : 'Household list',tokyo:'Tokyo clock','grocery-count':'Grocery count',list:'Chores this week' };
+  const landscape = !original && familyPlacement(tiles);
+  const portrait = !original && familyPlacement(tiles,true);
+  const classes = ['family-hub',!original ? 'hub-arranged':'',expanded ? 'has-expanded':'',board?.showcase ? 'hub-showcase':''].join(' ');
   return <div className={classes} data-theme={board?.screen?.theme} aria-label="Family hub">
-    {tile('clock','Local clock',<HomeClock {...{now,timeZone,clockFormat,weather,location,board}}/>)}
-    {tile('world','World clock',<WorldClock {...{now,timeZone}}/>)}
-    {tile('weather','Weather',<WeatherTile {...{weather,status,location}}/>)}
-    {tile('date','Date',<DateTile {...{now,timeZone}} day={householdDate(timeZone,now)}/>)}
-    {tile('agenda','Family calendar',<Agenda {...{board,now,timeZone,clockFormat}}/>)}
-    {tile('groceries',groceryRows.length || !rows.length ? 'Groceries':'Household list',
-      groceryRows.length || !rows.length ? <Groceries rows={groceryRows} people={board?.people || []}/>
-        : <Checklist {...checklistProps} expanded={expanded === 'groceries'}/>)}
-    {tile('tokyo','Tokyo clock',<TokyoClock {...{now,clockFormat}}/>)}
-    {tile('grocery-count','Grocery count',<><h2>Groceries</h2><strong>{openGroceries.length}</strong><span>to get{openGroceries[0] && ' · '+openGroceries[0].title+' next'}</span></>)}
-    {tile('list','Chores this week',<Checklist {...checklistProps} chores title="Chores this week" limit={8} expanded={expanded === 'list'}/>)}
+    {tiles.map((tile,i) => {
+      const full = tile.id === expanded;
+      const slot = landscape?.[i], tall = portrait?.[i];
+      const style = slot && tall ? {
+        '--tile-col':slot.col,'--tile-row':slot.row,'--tile-w':slot.width,'--tile-h':slot.height,
+        '--tall-col':tall.col,'--tall-row':tall.row,'--tall-w':tall.width,'--tall-h':tall.height,
+      } : undefined;
+      if (!tile.native) return <div key={tile.id} className={'hub-tile hub-package' + (full ? ' hub-expanded' : '')} style={style}>
+        <WidgetTile widget={tile} context={context} expanded={full} onExpand={touch !== 'off' ? () => toggle(full ? null : tile.id) : undefined}/>
+      </div>;
+      const customizedClock = tile.id === 'clock' && tile.settings && Object.keys(tile.settings).length > 0;
+      return <Tile key={tile.id} name={tile.id} label={labels[tile.id]} variant={tile.style} size={tile.size}
+        style={style} expanded={full} onExpand={touch !== 'off' ? toggle : null}>
+        {customizedClock ? <WidgetTile widget={{...tile,motion:'none',seconds:60,
+          settings:{...tile.settings,style:tile.style === 'Bold numerals' ? 'Bold' : tile.style || tile.settings.style}}} context={context}/> : contents[tile.id]}
+      </Tile>;
+    })}
+    {original && ['tokyo','grocery-count','list'].map(id => <Tile key={id} name={id} label={labels[id]}
+      expanded={expanded===id} onExpand={touch !== 'off' ? toggle : null}>{contents[id]}</Tile>)}
   </div>;
 }

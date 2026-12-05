@@ -1,3 +1,4 @@
+import { packageBoards } from './profile-boards.js';
 import { dateLabel, formatTime } from './date-time';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -118,7 +119,7 @@ function App() {
   useTheme(settings.theme, location, timeZone);
   const sleeping = active.mode?.value === 'sleep' || (active.mode?.value !== 'wake' && sleepingAt(sleep, now, timeZone));
   const requested = active.view?.value;
-  const fullscreenWidget = requested?.startsWith('w-') && settings.customViews?.flatMap(view => view.widgets).find(widget => widget.id === requested);
+  const fullscreenWidget = requested?.startsWith('w-') && packageBoards(settings).flatMap(view => view.widgets).find(widget => widget.id === requested);
   const knownView = ['family', 'today', 'tasks', 'photos'].includes(requested)
     || settings.customViews?.some(view => view.id === requested) || fullscreenWidget;
   const fixedView = knownView ? requested : null;
@@ -189,6 +190,7 @@ function App() {
   return <main className={'dashboard clean-display' + (settings.large ? ' large-display' : '') + (view === 'family' ? ' hub-display' : '')}
     onTouchStart={event => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; }}
     onTouchCancel={() => { touchStart.current = null; }} onTouchEnd={endSwipe}>
+    {settings.brightness < 100 && <div aria-hidden="true" className="screen-shade" style={{opacity: 1 - settings.brightness / 100}}/>}
     {!preview && <FullscreenButton />}
     {fullscreenWidget && <div className="widget-takeover" aria-label={widgetCatalog[fullscreenWidget.type].title + ' fullscreen'}>
       <WidgetTile widget={widgetCatalog[fullscreenWidget.type].sizes.includes('F') ? { ...fullscreenWidget, size: 'F' } : fullscreenWidget}

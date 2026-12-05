@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { householdRequest } from './household';
+import './phone-device.css';
 import { pairingId, pairingLabel } from './tv-pairing';
 
 function Camera({ onCode, onError }) {
@@ -57,7 +58,7 @@ function Camera({ onCode, onError }) {
   return <video ref={videoRef} className="tv-scan-video" autoPlay muted playsInline aria-label="QR code camera preview" />;
 }
 
-export default function ScanTv({ onApproved, onAccessChange, displays = [], startOpen = false }) {
+export default function ScanTv({ onApproved, onAccessChange, onClose, displays = [], startOpen = false }) {
   const [id, setId] = useState(() => pairingId(new URL(window.location.href)));
   const [name, setName] = useState('');
   const [scanning, setScanning] = useState(startOpen && !id);
@@ -65,6 +66,8 @@ export default function ScanTv({ onApproved, onAccessChange, displays = [], star
   const [code, setCode] = useState('');
   const [confirmedCode, setConfirmedCode] = useState('');
   const [room, setRoom] = useState('');
+  const [step, setStep] = useState(1);
+  const [recognizedQr, setRecognizedQr] = useState('');
   const [profile, setProfile] = useState('template-family');
   const [theme, setTheme] = useState('daylight');
   const [busy, setBusy] = useState(false);
@@ -82,10 +85,16 @@ export default function ScanTv({ onApproved, onAccessChange, displays = [], star
   }, []);
 
   useEffect(() => {
+    setStep(1);
+    setRecognizedQr('');
     if (!id) return;
     let current = true;
     householdRequest('pair-lookup', 'POST', { id }).then(result => {
-      if (current) setConfirmedCode(result.shortCode);
+      if (!current) return;
+      setConfirmedCode(result.shortCode);
+      import('qrcode').then(({default: QRCode}) => QRCode.toDataURL(window.location.origin + '/planner#pair=' + id, {width:190, margin:2})).then(image => {
+        if (current) setRecognizedQr(image);
+      }).catch(() => {});
     }).catch(error => { if (current) { if (error.status === 410) clearPairing(); setMessage(error.message); } });
     return () => { current = false; };
   }, [id]);
@@ -141,6 +150,7 @@ export default function ScanTv({ onApproved, onAccessChange, displays = [], star
       await householdRequest('pair-cancel', 'POST', { id });
       clearPairing();
       setMessage('Setup cancelled.');
+      onClose?.();
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
@@ -169,39 +179,54 @@ export default function ScanTv({ onApproved, onAccessChange, displays = [], star
     }
   }
 
-  return <section className="planner-tv-scan" aria-label="Device pairing">
-    {!id && !scanning && !manual && <button className="primary" type="button" disabled={busy} onClick={() => { setMessage(''); setScanning(true); }}>Add device</button>}
-    {!id && !manual && <button type="button" onClick={() => { setScanning(false); setManual(true); setMessage(''); }}>Enter pairing code</button>}
-    {!id && manual && <form className="edit-form tv-scan-panel" onSubmit={lookup}>
-      <label>Six-character pairing code<input autoFocus required maxLength={6} minLength={6} value={code} autoCapitalize="characters"
-        onChange={event => setCode(event.target.value.toUpperCase())} /></label>
-      <div className="form-actions"><button className="primary" disabled={busy || code.trim().length !== 6}>Find display</button>
-        <button type="button" onClick={clearPairing}>Cancel</button></div>
-    </form>}
-    {scanning && !id && <div className="edit-form tv-scan-panel">
-      <h3>Scan the device’s QR code</h3>
-      <Camera onCode={onCode} onError={onCameraError} />
-      <button type="button" onClick={clearPairing}>Cancel</button>
-    </div>}
-    {id && <form className="edit-form tv-scan-panel" onSubmit={approve}>
-      <h3>Pair display {confirmedCode || pairingLabel(id)}?</h3>
-      <p>Confirm the code on your screen to add it to this household.</p>
-      <div className="form-grid"><label>Device name (optional)
-        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Kitchen TV" maxLength={60} disabled={busy} />
-      </label>
-      <label>Room<input value={room} onChange={event => setRoom(event.target.value)} maxLength={60} placeholder="Kitchen" /></label>
-      <label>Starting board<select value={profile} onChange={event => setProfile(event.target.value)}>
-        <optgroup label="New display layout"><option value="template-family">Family hub</option><option value="template-focus">Focus</option><option value="template-ambient">Ambient clock</option></optgroup>
-        {displays.length > 0 && <optgroup label="Use existing layout">{displays.map(display => <option key={display.id} value={'profile-' + display.id}>{display.name}</option>)}</optgroup>}
-      </select></label>
-      {profile.startsWith('template-') && <label>Display theme<select value={theme} onChange={event => setTheme(event.target.value)}>
-        {['Daylight', 'Midnight', 'Garden', 'Auto'].map(option => <option key={option} value={option.toLowerCase()}>{option}</option>)}
-      </select></label>}</div>
-      <div className="form-actions">
-        <button className="primary" type="submit" disabled={busy}>Approve device</button>
-        <button type="button" disabled={busy} onClick={cancelSetup}>Cancel</button>
+  function close() {
+    if (id && confirmedCode) { cancelSetup(); return; }
+    clearPairing();
+    onClose?.();
+  }
+
+  return <section className="planner-tv-scan phone-scan" aria-label="Device pairing">
+    <header><button type="button" disabled={busy} onClick={close}>Cancel</button><strong>Scan display code</strong></header>
+    <div className="phone-camera">
+      {scanning && !id && <Camera onCode={onCode} onError={onCameraError}/>}
+      <div className="camera-frame" aria-hidden="true"><i/><i/><i/><i/>
+        {recognizedQr && <img src={recognizedQr} alt="" />}
       </div>
-    </form>}
-    {message && <p className="planner-message" role="status">{message}</p>}
+      <p role="status">{confirmedCode ? 'Code recognised' : id ? 'Checking code…' : scanning ? 'Point your camera at the TV code' : 'Pair your display'}</p>
+    </div>
+    <div className="scan-sheet">
+      {message && <p className="planner-message" role="status">{message}</p>}
+      {!id && <>
+        {manual ? <form onSubmit={lookup}>
+          <label>Six-character pairing code<input autoFocus required minLength={6} maxLength={6} value={code} autoCapitalize="characters"
+            onChange={event => setCode(event.target.value.toUpperCase())}/></label>
+          <button className="primary" disabled={busy || code.trim().length !== 6}>Find display</button>
+          <button type="button" onClick={() => {setManual(false);setScanning(true);setMessage('');}}>Use camera</button>
+        </form> : <><h2>Scan the code on your TV</h2>
+          {!scanning && <button className="primary" onClick={() => setScanning(true)}>Open camera</button>}
+          <button onClick={() => {setScanning(false);setManual(true);setMessage('');}}>Enter pairing code</button></>}
+      </>}
+      {id && <form className="tv-scan-panel" onSubmit={event => {
+        if (step === 1) { event.preventDefault(); setStep(2); } else approve(event);
+      }}>
+        <div className="scan-device-id"><span aria-hidden="true">▣</span><div><small>Step {step} of 2 · {step === 1 ? 'Display setup' : 'Starting board'}</small>
+          <h2>{name || 'New display'}</h2><small>Code · {confirmedCode || pairingLabel(id)}</small></div></div>
+        {step === 1 ? <>
+          <label>Device name (optional)<input value={name} placeholder="Kitchen TV" maxLength={60} onChange={e => setName(e.target.value)}/></label>
+          <label>Room<input value={room} placeholder="Choose or enter a room" maxLength={60} onChange={e => setRoom(e.target.value)}/></label>
+          <div className="room-chips">{['Living room','Kitchen','Bedroom','Hallway','Office'].map(option =>
+            <button key={option} type="button" aria-pressed={room === option} onClick={() => setRoom(option)}>{option}</button>)}</div>
+          <button className="primary" disabled={!confirmedCode || busy}>Continue · choose layout</button>
+        </> : <>
+          <label>Starting board<select value={profile} onChange={e => setProfile(e.target.value)}>
+            <optgroup label="New display layout"><option value="template-family">Family hub</option><option value="template-focus">Focus</option><option value="template-ambient">Ambient clock</option></optgroup>
+            {displays.length > 0 && <optgroup label="Use existing layout">{displays.map(display => <option key={display.id} value={'profile-' + display.id}>{display.name}</option>)}</optgroup>}
+          </select></label>
+          {profile.startsWith('template-') && <label>Display theme<select value={theme} onChange={e => setTheme(e.target.value)}>
+            {['Daylight','Midnight','Garden','Auto'].map(option => <option key={option} value={option.toLowerCase()}>{option}</option>)}</select></label>}
+          <button className="primary" disabled={busy || !confirmedCode}>Approve device</button>
+          <button type="button" disabled={busy} onClick={() => setStep(1)}>Back</button></>}
+      </form>}
+    </div>
   </section>;
 }

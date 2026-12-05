@@ -2,8 +2,9 @@ import { completeTask } from '../src/household.js';
 import { sleepingAt } from '../src/display-settings.js';
 
 // Read the authoritative task and profile again on every mutation, including undo.
-export function changeDisplayedTask(state, profileId, input, deviceId, deviceName, nightOverride) {
-  const profile = state.displays.find(screen => screen.id === profileId);
+export function changeDisplayedTask(state, profileId, input, deviceId, deviceName, nightOverride, appearance = {}) {
+  const assigned = state.displays.find(screen => screen.id === profileId);
+  const profile = assigned && { ...assigned, ...appearance };
   if (!profile || profile.touch && profile.touch !== 'full' || input.screen !== profileId
     || typeof input.completed !== 'boolean' || nightOverride === 'sleep'
     || (nightOverride !== 'wake' && sleepingAt(profile.sleep, new Date(), profile.timeZone || 'Asia/Kolkata'))) return null;

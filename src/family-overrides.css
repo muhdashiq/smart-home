@@ -1,0 +1,26 @@
+.family-hub.hub-arranged > .hub-tile:not(.hub-expanded) {
+  display:flex; grid-column:var(--tile-col) / span var(--tile-w); grid-row:var(--tile-row) / span var(--tile-h);
+}
+.hub-arranged.has-expanded > .hub-tile:not(.hub-expanded) { display:none; }
+.hub-package { padding:0; }
+.hub-package > .widget-slot, .hub-clock > .widget-slot { width:100%; height:100%; min-width:0; padding:0; }
+.hub-package .widget-slot > .panel, .hub-clock .widget-slot > .panel { height:100%; min-height:0; margin:0; }
+.family-hub .hub-date[data-variant=Quiet] { background:var(--surface); color:var(--ink); }
+.family-hub .hub-clock[data-variant="Bold numerals"] .hub-time { font-weight:700; }
+.family-hub .hub-clock[data-variant=Ambient] { background:linear-gradient(135deg,var(--surface),var(--raised)); }
+.family-hub .hub-world[data-variant=Outline] { box-shadow:inset 0 0 0 2px var(--line); }
+.family-hub .hub-weather[data-variant=Illustrated] { background:linear-gradient(155deg,var(--surface),var(--raised)); }
+.family-hub .hub-agenda[data-variant="Soft cards"] .hub-schedule-days li:not(.hub-now) { padding-inline:.4em; background:var(--raised); border-radius:.6em; }
+.family-hub .hub-agenda[data-variant=Timeline] .hub-schedule-days ul { border-inline-start:3px solid var(--accent); padding-inline-start:.5em; }
+.family-hub .hub-groceries[data-variant=Paper] { background-image:repeating-linear-gradient(transparent 0 2.8em,var(--hub-light-line) 2.8em 2.86em); }
+.family-hub .hub-groceries[data-variant="Checklist bold"] li { font-weight:700; }
+.family-hub .hub-groceries[data-variant="Checklist bold"] li > i { border-width:3px; border-radius:.25em; }
+.hub-arranged .hub-clock[data-size=S] .hub-time { font-size:3.4em; }
+.hub-arranged .hub-agenda:is([data-size=M],[data-size=L]) .hub-schedule-days { grid-template-columns:1fr; }
+.hub-arranged .hub-agenda:is([data-size=M],[data-size=L]) .hub-schedule-days > div+div { display:none; }
+@media (orientation:portrait) {
+  .family-hub.hub-arranged { grid-template-rows:repeat(10,minmax(0,1fr)); height:calc(100vh - 64 * var(--unit)); }
+  .family-hub.hub-arranged > .hub-tile:not(.hub-expanded) {
+    grid-column:var(--tall-col) / span var(--tall-w); grid-row:var(--tall-row) / span var(--tall-h);
+  }
+}

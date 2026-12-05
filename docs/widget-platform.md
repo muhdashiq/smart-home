@@ -1,5 +1,9 @@
 # Screen and widget platform
 
+## Edit a paired board
+
+Open **Displays**, choose a device, then tap its board. Tap a tile to change its size or style, drag to reposition it, or choose a position in its settings when available. For World clock, open **Widget settings** to change cities, time format, seconds, icons and accent. Tap **Save** in the clock sheet and **Done** in the board editor to publish. **Cancel** discards the board draft.
+
 ## Build a board
 
 Open **Companion → Displays → Board layouts** and choose **Edit display** on a profile. A profile holds the boards and settings used by its assigned displays. Choose a **Board template** and select **Add board**. Focus starts with an agenda, clock and list. Month planner combines month, list, clock and date widgets. Family hub is the built-in responsive board. Ambient fills the display with a clock. Blank starts with an empty grid.

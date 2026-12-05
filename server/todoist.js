@@ -1,3 +1,4 @@
+import { packageBoards } from '../src/profile-boards.js';
 // A single instance serves one household. The SQL adapter returns arrays of rows.
 const encode = new TextEncoder();
 const base64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -8,7 +9,7 @@ const unavailable = () => problem(503, 'Todoist is unavailable. Try again later.
 
 export function widgetConnection(state, screenId, widgetId) {
   const screen = state.displays.find(screen => screen.id === screenId);
-  return screen?.customViews?.filter(view => screen.views.includes(view.id))
+  return packageBoards(screen).filter(view => screen.views.includes(view.id))
     .flatMap(view => view.widgets).find(widget => widget.type === 'todo' && widget.id === widgetId)?.connectionId;
 }
 

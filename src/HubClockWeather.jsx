@@ -1,8 +1,9 @@
 import React from 'react';
+import './widgets/clock/cities.css';
 import { format, formatTime } from './date-time';
 import { describeWeather } from './weather';
 
-const cities = [['New York','America/New_York'],['Dubai','Asia/Dubai'],['Tokyo','Asia/Tokyo']];
+import { accentColors, cityZones, clockCities, clockLabel, standardCities, useClockDate, zoneDifference } from './widgets/clock/cities';
 const paths = {
   sun:'M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z',
   moon:'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
@@ -12,27 +13,30 @@ const paths = {
 function Icon({type}) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d={paths[type] || paths.cloud}/></svg>;
 }
-function localOffset(date,zone) {
-  const [hours,minutes] = formatTime(date,zone,true,'24').split(':').map(Number);
-  const localDay = new Intl.DateTimeFormat('en-US',{timeZone:zone,day:'numeric',month:'numeric',year:'numeric'}).format(date).split('/');
-  return Date.UTC(+localDay[2],+localDay[0]-1,+localDay[1],hours,minutes);
-}
-export function WorldClock({now,timeZone}) {
-  return <><h2>World clock</h2><ul className="hub-cities">{cities.map(([name,zone]) => {
-    const hour = Number(formatTime(now,zone,false,'24'));
-    const delta = (localOffset(now,zone) - localOffset(now,timeZone)) / 3600000;
-    return <li key={zone}><Icon type={hour >= 6 && hour < 18 ? 'sun':'moon'}/>
+export function WorldClock({now,timeZone,settings={},clockFormat='24',sampleTime=false}) {
+  const color = accentColors[settings.accent];
+  const date = useClockDate(now,settings.showSeconds,sampleTime);
+  const mode = settings.format === 'Display setting' ? clockFormat : (settings.format || '24-hour').slice(0,2);
+  const cities = clockCities(settings,standardCities);
+  return <><h2 style={{color}}>World clock</h2><ul className={'hub-cities'+(cities.length>3 ? ' hub-many-cities':'')}>{cities.map(name => {
+    const zone = cityZones[name];
+    const hour = Number(formatTime(date,zone,false,'24'));
+    const delta = zoneDifference(date,zone,timeZone);
+    return <li key={zone}>{settings.dayNight !== false && <span className="hub-city-icon" style={{color}}><Icon type={hour >= 6 && hour < 18 ? 'sun':'moon'}/></span>}
       <div><strong>{name}</strong><p>{delta ? Math.abs(delta)+' h '+(delta > 0 ? 'ahead':'behind') : 'Same time'}</p></div>
-      <time>{formatTime(now,zone,true,'24').replace(/^0/,'')}</time></li>;
-  })}</ul></>;
+      <time>{clockLabel(date,zone,mode,settings.showSeconds)}</time></li>;
+  })}</ul>{!cities.length && <p>No additional cities</p>}</>;
 }
-export function HomeClock({now,timeZone,clockFormat,weather,location,board}) {
+export function HomeClock({now,timeZone,clockFormat,weather,location,board,worldSettings={}}) {
   const [time,period] = formatTime(now,timeZone,true,clockFormat).split(' ');
   const day = format(now,timeZone,{weekday:'long',day:'numeric',month:'long'}).replace(',','');
   const solar = weather?.days?.[0];
+  const cityTime = useClockDate(now,worldSettings.showSeconds,Boolean(board?.showcase));
+  const cities = clockCities(worldSettings,standardCities);
+  const cityMode = !worldSettings.format || worldSettings.format === 'Display setting' ? clockFormat : worldSettings.format.slice(0,2);
   return <><h2><span className="hub-wide-only">Home</span><span className="hub-tall-only">{board?.showcase ? 'Hallway' : board?.screen?.name || 'Home'}</span> · {day}</h2>
     <div className="hub-clock-line"><time className="hub-time">{time}<small className="hub-wide-only">{period}</small></time>
-      <div className="hub-clock-cities hub-tall-only">{cities.slice(0,2).map(([name,zone]) => <div key={zone}><strong>{name}</strong> {formatTime(now,zone,true,clockFormat)}</div>)}</div>
+      <div className="hub-clock-cities hub-tall-only">{cities.slice(0,2).map(name => <div key={name}><strong>{name}</strong> {clockLabel(cityTime,cityZones[name],cityMode,worldSettings.showSeconds)}</div>)}</div>
     </div><p className="hub-wide-only">{solar?.sunrise && solar?.sunset
       ? 'Sunrise '+formatTime(new Date(solar.sunrise*1000),timeZone,true,clockFormat)+' · Sunset '+formatTime(new Date(solar.sunset*1000),timeZone,true,clockFormat)
       : location.name}</p></>;
@@ -46,16 +50,21 @@ export function WeatherTile({weather,status,location}) {
     <div className="hub-weather-caption"><span className="hub-wide-only">{weather?.outlook || description}</span><span className="hub-tall-only">{weather?.shortOutlook || description}</span>
       <p className="hub-wide-only">{day ? 'H '+Math.round(day.high)+'° · L '+Math.round(day.low)+'° · by '+(weather.source || 'Open-Meteo') : location.name}{status === 'unavailable' && current && ' · Saved'}</p></div></>;
 }
-export function TokyoClock({now,clockFormat}) {
-  const [h,m] = formatTime(now,'Asia/Tokyo',true,'24').split(':').map(Number);
-  return <><svg viewBox="0 0 100 100" role="img" aria-label="Tokyo analog clock">
+export function TokyoClock({now,clockFormat,settings={},sampleTime=false,timeZone='UTC'}) {
+  const cities = clockCities(settings,standardCities);
+  const city = cities[2] || cities[cities.length-1];
+  const zone = cityZones[city] || timeZone;
+  const date = useClockDate(now,settings.showSeconds,sampleTime);
+  const mode = !settings.format || settings.format === 'Display setting' ? clockFormat : settings.format.slice(0,2);
+  const [h,m] = formatTime(date,zone,true,'24').split(':').map(Number);
+  return <><svg viewBox="0 0 100 100" role="img" aria-label={(city || 'Local')+' analog clock'}>
     <circle cx="50" cy="50" r="47" fill="var(--surface)" stroke="var(--line)" strokeWidth="2"/>
     <g fill="none" stroke="currentColor" strokeLinecap="round"><path d="M50 8v7M92 50h-7M50 92v-7M8 50h7" strokeWidth="2.5"/>
       <path d="M50 50V28" strokeWidth="4" transform={'rotate('+(h*30+m/2)+' 50 50)'}/>
       <path d="M50 50V15" strokeWidth="2.5" transform={'rotate('+(m*6)+' 50 50)'}/>
-      <path d="M50 50V14" stroke="var(--accent)" strokeWidth="1.5" transform={'rotate('+(now.getSeconds()*6)+' 50 50)'}/></g>
+      {settings.showSeconds !== false && <path d="M50 50V14" stroke={accentColors[settings.accent] || 'var(--accent)'} strokeWidth="1.5" transform={'rotate('+(date.getSeconds()*6)+' 50 50)'}/>}</g>
     <circle cx="50" cy="50" r="3" fill="var(--accent)"/></svg>
-    <strong>Tokyo · {formatTime(now,'Asia/Tokyo',true,clockFormat)}</strong></>;
+    <strong>{city || 'Home'} · {clockLabel(date,zone,mode,settings.showSeconds)}</strong></>;
 }
 export function DateTile({now,timeZone,day}) {
   const weekDate = new Date(day+'T00:00:00Z');

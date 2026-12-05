@@ -9,6 +9,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { widgetCatalog as shippingCatalog } from '../src/widget-catalog.js';
+import { validFamilyTiles } from '../src/family-tiles.js';
 import { validCustomViews } from '../src/widget-catalog.js';
 import { availablePositions, placeWidgets } from '../src/board-layout.js';
 import { makeBoard, templates } from '../src/board-templates.js';
@@ -26,6 +27,19 @@ assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...agenda, size: 'S' }] }])
 assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...clock, size: 'F' }, agenda] }]));
 assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...clock, settings: { mode: 'Unknown' } }] }]));
 assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...clock, position: { col: -1, row: 2 } }] }]));
+
+const cityNames = ['London','Tokyo','Sydney','Paris','Dubai','New York'];
+for (const [size,limit] of [['S',0],['M',3],['L',3],['W',6],['F',6],['compact',3],['wide',6]]) {
+  const packaged = settings => validCustomViews([{ ...focus, widgets:[{...clock,position:undefined,size,settings}] }]);
+  assert.ok(packaged({cities:cityNames.slice(0,limit)}), size + ' should accept the limit');
+  assert.ok(packaged({city:'Tokyo'}), size + ' should accept the legacy single city');
+  if (limit < 6) assert.ok(!packaged({cities:cityNames.slice(0,limit+1)}), size + ' should reject extra cities');
+  if (['M','L','W'].includes(size)) {
+    const world = settings => validFamilyTiles([{id:'world',native:true,type:'clock',size,settings}]);
+    assert.ok(world({cities:cityNames.slice(0,limit)}));
+    if (limit < 6) assert.ok(!world({cities:cityNames.slice(0,limit+1)}));
+  }
+}
 
 const root = await mkdtemp(join(tmpdir(), 'home-display-widget-'));
 let server;

@@ -1,0 +1,7 @@
+.clock-city-list { display:flex; gap:.4em 1em; flex-wrap:wrap; }
+.board-widget .clock-city-list li { display:flex; gap:.3em; font-size:clamp(.8rem,1.35vw,2rem); padding:.15em 0; }
+.hub-city-icon { display:flex; flex:none; }
+.hub-city-icon svg { color:inherit; }
+.hub-cities.hub-many-cities { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:.75em; }
+.hub-many-cities li { gap:.25em; flex-wrap:wrap; }
+.hub-many-cities time { font-size:1.1em; }

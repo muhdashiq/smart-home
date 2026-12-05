@@ -1,6 +1,6 @@
 {
   "packageId": "home-display/clock",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "hostApi": {
     "min": 1,
     "max": 1
@@ -80,6 +80,44 @@
         "Bengaluru"
       ],
       "default": "None"
+    },
+    "cities": {
+      "type": "choiceList",
+      "label": "Cities",
+      "options": [
+        "New York",
+        "Dubai",
+        "Tokyo",
+        "London",
+        "Paris",
+        "Sydney",
+        "Bengaluru",
+        "Singapore",
+        "Berlin",
+        "Los Angeles",
+        "Chicago",
+        "Toronto",
+        "Auckland"
+      ],
+      "maxItems": 6,
+      "default": []
+    },
+    "dayNight": {
+      "type": "boolean",
+      "label": "Day and night icons",
+      "default": true
+    },
+    "accent": {
+      "type": "choice",
+      "label": "Accent",
+      "options": [
+        "Theme",
+        "Coral",
+        "Blue",
+        "Green",
+        "Violet"
+      ],
+      "default": "Theme"
     }
   },
   "description": "See the local time and date at a glance.",

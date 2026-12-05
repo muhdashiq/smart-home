@@ -42,9 +42,9 @@ Start in **Household → People**, add household members, then choose **Using Pl
 
 ### Personal and family task lists
 
-On your phone, open **Companion → Content → Tasks → New list** to create a family checklist. Existing tasks appear under **Family tasks** with their original dates, assignments and completion history.
+On your phone, open **Companion → Content → New → Manage lists → New list** to create a family checklist. Existing tasks appear under **Family tasks** with their original dates, assignments and completion history.
 
-For personal lists, first unlock Planner with the household code, choose your name under **Using Planner as**, then open **Content → Tasks → Task identity → Member sign-in for personal lists → Create my member code**. Save the code in your password manager. Each family profile can enroll once. On another phone, use **Member sign-in for personal lists** on the lock screen and enter that code. Use **Lock Planner** before handing your phone to someone else.
+For personal lists, first unlock Planner with the household code, choose your name under **Using Planner as**, then open **Content → Family tasks → Task identity → Member sign-in for personal lists → Create my member code**. Save the code in your password manager. Each family profile can enroll once. On another phone, use **Member sign-in for personal lists** on the lock screen and enter that code. Use **Lock Planner** before handing your phone to someone else.
 
 When signed in as a member, new lists default to **Personal**. Choose **Family** when creating a list, or open a personal list and use **Share with family** later. Sharing includes completed items. Family members can check items off and reopen them under **Completed**. For a repeating task, reopen the latest completed occurrence to restore its due date.
 
@@ -52,14 +52,14 @@ When signed in as a member, new lists default to **Personal**. Choose **Family**
 
 1. Open `/` on the TV or iPad and `/planner` on your phone using the same host. Unlock Companion with the household operator code.
 2. Choose **Scan** on Home or Displays. Scan the QR or choose **Enter pairing code** and type the six characters shown on the display. Your phone camera can also open the QR link directly.
-3. Enter the display name and room. Choose a new board and theme or reuse an existing layout. Select **Approve device**. Codes expire after ten minutes and each setup can be approved once.
+3. Enter the display name, choose or type a room, and tap **Continue · choose layout**. Choose a new board and theme or reuse an existing layout. Select **Approve device**. Codes expire after ten minutes and each setup can be approved once.
 
 For iPad use over a local HTTP connection, enter the pairing code if the browser cannot open its camera. A production build served over HTTPS or localhost supports the offline kiosk shell.
 
 ## Use Companion
 
 - **Home** shows your household summary and quick actions. **Add to list** and **Add event** open the corresponding editor. Operators can send a timed night-mode command to a paired display.
-- **Displays** contains board layouts and devices. Choose **Board layouts → Edit display** to manage board rotation, widgets, brightness in sleep mode, touch input, city and time zone. A layout can be assigned to several devices. Open **Displays** and select a paired screen to see its preview, edit a board, send commands or open device settings.
+- **Displays** contains board layouts and devices. Choose **Board layouts → Edit display** to manage board rotation, widgets, brightness in sleep mode, touch input, city and time zone. A layout can be assigned to several devices. Open **Displays**, select a paired screen, and tap its board under **Boards**. Tap a tile to change its size, style or settings. Drag it to move it, or use **Widget settings → Landscape position**. **Done** saves to the assigned board and **Cancel** discards the draft. The gear opens brightness, rotation, theme, night mode and input settings specific to that device.
 - **Content** contains the calendar, task lists, shopping, trips and photos. Private events and lists belong to the signed-in member. Share an event or task to make it eligible to appear on a board. **Prepare** provides the existing focused task and shopping workflow.
 - **Household** contains people and account settings. Use the household operator code to manage devices and enroll members. Members use their own codes for private content and can edit boards inside existing profiles.
 
@@ -75,7 +75,7 @@ The server creates its operator code in `.home-display/planner-code.txt`. It imp
 
 ## Appearance
 
-Companion and each display have independent appearance settings. Daylight, Midnight and Garden supply colors to the board and its widgets. Auto uses the display location and approximate solar elevation. Older saved palettes remain selectable. Choose a theme under **Display appearance** and save the layout to apply it to assigned devices.
+Companion and each display have independent appearance settings. Daylight, Midnight and Garden supply colors to the board and its widgets. Auto uses the display location and approximate solar elevation. Older saved palettes remain selectable. The saved layout supplies the default theme. Open the gear on a paired device to override that theme for one screen.
 
 ## Releases
 
@@ -89,4 +89,4 @@ The workflow reads `CLOUDFLARE_ACCOUNT_ID` from a GitHub Actions repository vari
 
 In **Companion → Displays → Board layouts**, edit a profile and select **Add board**. Open **Add widget**, search by name or purpose, inspect the sample and add it to your view. Expand a widget row to change its size, source or timing. **Preview draft** shows sample content at your chosen screen size and identifies the first widget that extends below it. Save the profile to update assigned displays. See the [widget platform guide](docs/widget-platform.md) for contribution and connection setup.
 
-Connect Todoist accounts in **Companion → Household → Account**, then choose **Task account** independently on each to-do widget. See [Todoist setup and account selection](docs/widget-platform.md#connecting-todoist-to-a-to-do-widget) for the OAuth callback and required server secrets.
+Connect Todoist accounts in **Companion → Household → Our home → Account**, then choose **Task account** independently on each to-do widget. See [Todoist setup and account selection](docs/widget-platform.md#connecting-todoist-to-a-to-do-widget) for the OAuth callback and required server secrets.
