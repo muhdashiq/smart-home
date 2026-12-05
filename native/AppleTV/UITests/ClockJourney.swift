@@ -28,6 +28,19 @@ final class ClockJourney: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
+    private func editBoard(profileID: String, change: (inout [[String: Any]]) throws -> Void) async throws {
+        var planner = try await api("planner")
+        var profiles = try XCTUnwrap(planner["displays"] as? [[String: Any]])
+        let index = try XCTUnwrap(profiles.firstIndex { ($0["id"] as? String) == profileID })
+        var boards = try XCTUnwrap(profiles[index]["customViews"] as? [[String: Any]])
+        var widgets = try XCTUnwrap(boards.first?["widgets"] as? [[String: Any]])
+        try change(&widgets)
+        boards[0]["widgets"] = widgets
+        profiles[index]["customViews"] = boards
+        planner["displays"] = profiles
+        _ = try await api("planner", method: "PUT", body: planner)
+    }
+
     @MainActor
     func testPairChangeClockRelaunchAndRemove() async throws {
         continueAfterFailure = false
@@ -54,19 +67,14 @@ final class ClockJourney: XCTestCase {
         let device = try XCTUnwrap(devices.first)
         let deviceID = try XCTUnwrap(device["id"] as? String)
         let profileID = try XCTUnwrap(device["profileId"] as? String)
-        var planner = try await api("planner")
-        var profiles = try XCTUnwrap(planner["displays"] as? [[String: Any]])
-        let index = try XCTUnwrap(profiles.firstIndex { ($0["id"] as? String) == profileID })
-        var boards = try XCTUnwrap(profiles[index]["customViews"] as? [[String: Any]])
-        var widgets = try XCTUnwrap(boards.first?["widgets"] as? [[String: Any]])
-        XCTAssertEqual(widgets.first?["type"] as? String, "clock")
-        var settings = widgets[0]["settings"] as? [String: Any] ?? [:]
-        settings["showSeconds"] = true
-        widgets[0]["settings"] = settings
-        boards[0]["widgets"] = widgets
-        profiles[index]["customViews"] = boards
-        planner["displays"] = profiles
-        _ = try await api("planner", method: "PUT", body: planner)
+        var fullscreen: [String: Any] = [:]
+        try await editBoard(profileID: profileID) { widgets in
+            XCTAssertEqual(widgets.first?["type"] as? String, "clock")
+            var settings = try XCTUnwrap(widgets.first?["settings"] as? [String: Any])
+            settings["showSeconds"] = true
+            widgets[0]["settings"] = settings
+            fullscreen = widgets[0]
+        }
 
         let withSeconds = NSPredicate { _, _ in clock.exists && clock.label.filter { $0 == ":" }.count == 2 }
         let updated = XCTNSPredicateExpectation(predicate: withSeconds, object: clock)
@@ -76,6 +84,30 @@ final class ClockJourney: XCTestCase {
             clock.exists && clock.label != firstLabel && clock.label.filter { $0 == ":" }.count == 2
         }, object: clock)
         await fulfillment(of: [ticking], timeout: 8)
+
+        try await editBoard(profileID: profileID) { widgets in
+            var settings = try XCTUnwrap(widgets[0]["settings"] as? [String: Any])
+            settings["mode"] = "Analog"
+            widgets[0]["settings"] = settings
+            widgets[0]["size"] = "M"
+            widgets.append(["id": "w-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "type": "list", "size": "M",
+                            "seconds": 60, "motion": "none"])
+        }
+        let analog = app.descendants(matching: .any)["analogClock"].firstMatch
+        let placeholder = app.descendants(matching: .any)["unsupportedWidget"].firstMatch
+        XCTAssertTrue(analog.waitForExistence(timeout: 30), "A supported Clock should occupy the first grid slot")
+        XCTAssertTrue(placeholder.waitForExistence(timeout: 30), "The list slot should explain its unavailable renderer")
+        XCTAssertLessThan(analog.frame.midX, placeholder.frame.midX, "The two widgets should occupy distinct grid columns")
+        try await editBoard(profileID: profileID) { widgets in
+            var settings = try XCTUnwrap(widgets[0]["settings"] as? [String: Any])
+            settings["mode"] = "Word"
+            widgets[0]["settings"] = settings
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["wordClock"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(placeholder.exists, "Changing the Clock should preserve the neighboring widget")
+        try await editBoard(profileID: profileID) { $0 = [fullscreen] }
+        XCTAssertTrue(clock.waitForExistence(timeout: 30), "The fullscreen digital clock should be restored")
+        XCTAssertFalse(placeholder.exists)
 
         app.terminate()
         app.launch()

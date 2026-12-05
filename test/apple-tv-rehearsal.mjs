@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { preview } from 'vite';
+import { makeBoard } from '../src/board-templates.js';
 import { defaultScreen } from '../src/display-settings.js';
 
 // A separate process closes all three SQLite databases before the backup is taken.
@@ -113,13 +114,6 @@ async function rehearse() {
     const expected = { ...before.screen.customViews[0].widgets[0].settings, showSeconds: true, format: '24-hour' };
     assert.deepEqual(after.screen.customViews[0].widgets[0].settings, expected);
     assert.deepEqual(after.events, []);
-    if (process.argv.includes('--native-clock')) {
-      const binary = join(temp, 'clock-probe');
-      execFileSync('swiftc', ['-module-cache-path', join(temp, 'swift-cache'),
-        'native/AppleTV/Sources/DisplayContract.swift', 'native/AppleTV/Sources/ClockRuntime.swift',
-        'test/apple-tv-clock-probe.swift', '-o', binary], { stdio: 'inherit' });
-      execFileSync(binary, { input: JSON.stringify([...responses, after]), stdio: ['pipe', 'inherit', 'inherit'] });
-    }
 
     await service.close();
     service = undefined;
@@ -137,8 +131,34 @@ async function rehearse() {
     assert.equal(recovered.deviceId, before.deviceId);
     assert.equal(recovered.revision, after.revision);
     assert.deepEqual(recovered.screen, after.screen);
+    const planner = await readPlanner();
+    const profile = planner.displays.find(item => item.id === before.screen.id);
+    const focus = makeBoard('Focus', 'Pinned focus');
+    focus.widgets[1].position = { col: 9, row: 5 };
+    profile.customViews.push(focus);
+    profile.views = [focus.id];
+    await service.api('planner', { method: 'PUT', body: planner, cookie: operator });
+    const assigned = await sync({ syncProtocol, boardGeometry: 1 });
+    const focusSlots = assigned.screen.customViews.find(view => view.id === focus.id).slots;
+    assert.deepEqual(focusSlots[1].landscape, { col: 9, row: 5, width: 4, height: 2 });
+    assert.deepEqual(focusSlots[1].portrait, { col: 1, row: 5, width: 3, height: 2 });
     await service.api('devices?id=' + before.deviceId, { method: 'DELETE', cookie: operator });
     await service.api('display-sync', { method: 'POST', body: cursor(after), cookie: credential, status: 401 });
+    await service.close();
+    service = undefined;
+    if (process.argv.includes('--native-clock')) {
+      const packageDirectory = join(temp, 'Widgets', 'Clock');
+      await mkdir(packageDirectory, { recursive: true });
+      for (const file of ['manifest.json', 'clock.js']) {
+        await cp(join('src', 'widgets', 'clock', file), join(packageDirectory, file));
+      }
+      const binary = join(temp, 'clock-probe');
+      execFileSync('swiftc', ['-module-cache-path', join(temp, 'swift-cache'),
+        'native/AppleTV/Sources/NativeBoardLayout.swift', 'native/AppleTV/Sources/DisplayContract.swift', 'native/AppleTV/Sources/ClockRuntime.swift',
+        'test/apple-tv-clock-probe.swift', '-o', binary], { stdio: 'inherit' });
+      execFileSync(binary, { input: JSON.stringify([...responses, after, assigned]), stdio: ['pipe', 'inherit', 'inherit'] });
+    }
+
     console.log('Passed legacy import, single-use Ambient pairing, recovery after two Clock edits, private event filtering, backup restore with existing credentials, and revocation.');
   } finally {
     if (service) await service.close();

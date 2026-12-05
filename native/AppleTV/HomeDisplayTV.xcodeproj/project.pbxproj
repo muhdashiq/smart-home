@@ -4,6 +4,34 @@
 	classes = {};
 	objectVersion = 56;
 	objects = {
+        DF4110000000000000000001 /* Clock manifest */ = {
+            isa = PBXFileReference;
+            lastKnownFileType = text.json;
+            name = "Clock manifest";
+            path = ../../src/widgets/clock/manifest.json;
+            sourceTree = SOURCE_ROOT;
+        };
+        DF4110000000000000000002 /* Clock script */ = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.javascript;
+            name = "Clock script";
+            path = ../../src/widgets/clock/clock.js;
+            sourceTree = SOURCE_ROOT;
+        };
+        DF4110000000000000000003 /* Clock manifest in resources */ = { isa = PBXBuildFile; fileRef = DF4110000000000000000001; };
+        DF4110000000000000000004 /* Clock script in resources */ = { isa = PBXBuildFile; fileRef = DF4110000000000000000002; };
+        DF4110000000000000000005 /* Bundle Clock package */ = {
+            isa = PBXCopyFilesBuildPhase;
+            buildActionMask = 2147483647;
+            dstPath = Widgets/Clock;
+            dstSubfolderSpec = 7;
+            files = (
+                DF4110000000000000000003 /* Clock manifest in resources */,
+                DF4110000000000000000004 /* Clock script in resources */,
+            );
+            name = "Bundle Clock package";
+            runOnlyForDeploymentPostprocessing = 0;
+        };
 		70BA58000000000000000001 /* ClockJourney.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITests/ClockJourney.swift; sourceTree = "<group>"; };
 		70BA58000000000000000002 /* ClockJourney.swift in Sources */ = { isa = PBXBuildFile; fileRef = 70BA58000000000000000001; };
 		70BA58000000000000000003 /* HomeDisplayTVUITests.xctest */ = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HomeDisplayTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -66,6 +94,16 @@
 			isa = PBXBuildFile;
 			fileRef = E83D1C7F387317D6A73158C0 /* DisplayClient.swift */;
 		};
+		D3FFE04274027391FAC78059 /* NativeBoardLayout.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = NativeBoardLayout.swift;
+			sourceTree = "<group>";
+		};
+		D3FF5A14A64439BDC9CA75E5 /* NativeBoardLayout.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = D3FFE04274027391FAC78059 /* NativeBoardLayout.swift */;
+		};
 		C4BCAC3574027391FAC78059 /* DisplayContract.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -113,6 +151,8 @@
 			isa = PBXGroup;
 			children = (
 				2EB56BE3C2D93CDAB0C52E67 /* Sources */,
+				DF4110000000000000000001 /* Clock manifest */,
+				DF4110000000000000000002 /* Clock script */,
 				70BA58000000000000000001 /* ClockJourney.swift */,
 				7B594B6DB375E1BF3F23CDD6 /* Info.plist */,
 				FE0A091FDBFB3E9C31B7A1BD /* Products */,
@@ -124,6 +164,7 @@
 			children = (
 				AB7E866CAD945BC4740DD2F9 /* ClockRuntime.swift */,
 				E83D1C7F387317D6A73158C0 /* DisplayClient.swift */,
+				D3FFE04274027391FAC78059 /* NativeBoardLayout.swift */,
 				C4BCAC3574027391FAC78059 /* DisplayContract.swift */,
 				6EAB3FA73046B0A22A1C416A /* DisplayModel.swift */,
 				4F28227E7C603EF0725B76CE /* HomeDisplayTV.swift */,
@@ -146,6 +187,7 @@
 			files = (
 				1A75FFCECB5E1DB1170B47E4 /* ClockRuntime.swift in Sources */,
 				86D7AB9C936B5082F7BB9D7B /* DisplayClient.swift in Sources */,
+				D3FF5A14A64439BDC9CA75E5 /* NativeBoardLayout.swift in Sources */,
 				69D9FF14A64439BDC9CA75E5 /* DisplayContract.swift in Sources */,
 				4F28E9C45CB221CA683740A0 /* DisplayModel.swift in Sources */,
 				510CE5E873FA4F885F42697F /* HomeDisplayTV.swift in Sources */,
@@ -229,6 +271,7 @@
 			buildConfigurationList = 002C68F65F4A1FB0C52F58B6 /* Target configurations */;
 			buildPhases = (
 				F7E50F631C51CD5B5DC0BC43 /* Compile Sources */,
+				DF4110000000000000000005 /* Bundle Clock package */,
 			);
 			buildRules = ();
 			dependencies = ();

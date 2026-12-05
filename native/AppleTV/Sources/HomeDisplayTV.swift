@@ -43,7 +43,8 @@ private struct TVBoard: View {
                     } else { Text("Refreshing pairing code…") }
                 }
             case let .clock(clock): BoardClock(clock: clock, runtime: model.clockRuntime)
-            case .chooseClock: Text("Choose an Ambient clock layout for this Apple TV in Companion.")
+            case let .board(layout): PlacedBoard(board: layout)
+            case .chooseClock: Text("Choose an Ambient clock or a custom board for this Apple TV in Companion.")
             }
         }
         .foregroundStyle(.white)
@@ -105,6 +106,74 @@ private final class CodeImage: ObservableObject {
     }
 }
 
+@MainActor
+private struct PlacedBoard: View {
+    let board: NativeBoardLayout
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let palette = ClockPalette(theme: board.theme, accent: "Theme", scheme: scheme)
+        GeometryReader { viewport in
+            let portrait = viewport.size.width < viewport.size.height
+            let cellWidth = viewport.size.width / (portrait ? 6 : 12)
+            let cellHeight = viewport.size.height / (portrait ? 10 : 6)
+            ZStack(alignment: .topLeading) {
+                palette.raised
+                ForEach(board.cells) { cell in
+                    let rect = portrait ? cell.portrait : cell.landscape
+                    Group {
+                        if let clock = cell.clock {
+                            PlacedClock(clock: clock, size: cell.size)
+                        } else {
+                            VStack(spacing: 8) {
+                                Text(cell.title).font(.headline)
+                                Text("Unavailable on Apple TV").font(.caption).accessibilityIdentifier("unsupportedWidget")
+                            }
+                            .foregroundStyle(palette.ink)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(palette.surface)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .padding(6)
+                    .frame(width: CGFloat(rect.width) * cellWidth, height: CGFloat(rect.height) * cellHeight)
+                    .offset(x: CGFloat(rect.col - 1) * cellWidth, y: CGFloat(rect.row - 1) * cellHeight)
+                }
+            }
+        }
+        .padding(12)
+        .modifier(BurnInShift(enabled: board.burnIn))
+        .background(palette.raised.ignoresSafeArea())
+    }
+}
+
+// SwiftUI retains one isolated package context for each placed widget ID.
+@MainActor
+private final class ClockInstance: ObservableObject {
+    let runtime = ClockRuntime()
+}
+
+@MainActor
+private struct PlacedClock: View {
+    let clock: ClockConfiguration
+    let size: String
+    @StateObject private var instance = ClockInstance()
+
+    var body: some View {
+        BoardClock(clock: clock, runtime: instance.runtime, size: size, shiftIndividually: false)
+    }
+}
+
+private struct BurnInShift: ViewModifier {
+    let enabled: Bool
+    func body(content: Content) -> some View {
+        TimelineView(.periodic(from: .now, by: 180)) { timeline in
+            let position = enabled ? Int(timeline.date.timeIntervalSince1970 / 180) % 4 : 0
+            content.offset(x: position >= 2 ? 3 : 0, y: position % 2 == 1 ? 3 : 0)
+        }
+    }
+}
+
 private struct ClockPalette {
     let surface: Color
     let raised: Color
@@ -135,6 +204,10 @@ private struct ClockPalette {
 private struct BoardClock: View {
     let clock: ClockConfiguration
     let runtime: ClockRuntime
+    var size = "F"
+    var shiftIndividually = true
+    private var full: Bool { size == "F" || size == "full" }
+    private var faceSize: CGFloat { full ? 150 : (size == "S" ? 52 : 76) }
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -149,15 +222,15 @@ private struct BoardClock: View {
         let palette = ClockPalette(theme: clock.theme, accent: clock.accent, scheme: scheme)
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             let now = timeline.date
-            let position = Int(now.timeIntervalSince1970 / 180) % 4
-            VStack(spacing: 24) {
+            let position = shiftIndividually && clock.burnIn ? Int(now.timeIntervalSince1970 / 180) % 4 : 0
+            VStack(spacing: full ? 24 : 6) {
                 face(at: now, palette: palette)
                 if clock.showDate {
                     Text(now.formatted(Date.FormatStyle(timeZone: clock.timeZone).weekday(.wide).month(.wide).day()))
-                        .font(.title3)
+                        .font(full ? .title3 : .system(size: 24)).lineLimit(1)
                 }
                 if !clock.cities.isEmpty {
-                    HStack(spacing: 36) {
+                    HStack(spacing: full ? 36 : 10) {
                         ForEach(clock.cities.prefix(6), id: \.self) { city in
                             if let id = Self.cityZones[city], let zone = TimeZone(identifier: id) {
                                 VStack {
@@ -170,15 +243,15 @@ private struct BoardClock: View {
                                         Text(city)
                                     }
                                     Text(label(now, in: zone)).monospacedDigit()
-                                }.font(.caption)
+                                }.font(full ? .caption : .system(size: 24))
                             }
                         }
                     }.minimumScaleFactor(0.65).lineLimit(1)
                 }
             }
             .foregroundStyle(palette.ink)
-            .offset(x: clock.burnIn && position >= 2 ? 3 : 0, y: clock.burnIn && position % 2 == 1 ? 3 : 0)
-            .padding(50)
+            .offset(x: position >= 2 ? 3 : 0, y: position % 2 == 1 ? 3 : 0)
+            .padding(full ? 50 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if clock.style == "Ambient" {
@@ -200,11 +273,11 @@ private struct BoardClock: View {
         case "Analog":
             ClockDial(components: Calendar.current.dateComponents(in: clock.timeZone, from: now),
                       seconds: clock.showSeconds, palette: palette)
-                .aspectRatio(1, contentMode: .fit).frame(maxHeight: 370)
-                .accessibilityElement(children: .ignore).accessibilityLabel(time)
+                .aspectRatio(1, contentMode: .fit).frame(maxHeight: full ? 370 : 140)
+                .accessibilityElement(children: .ignore).accessibilityLabel(time).accessibilityIdentifier("analogClock")
         case "Word":
-            Text(runtime.words(date: now, timeZone: clock.timeZone)).font(.system(size: 100, weight: .medium))
-                .minimumScaleFactor(0.5).lineLimit(2).multilineTextAlignment(.center)
+            Text(runtime.words(date: now, timeZone: clock.timeZone)).font(.system(size: faceSize * 0.7, weight: .medium))
+                .minimumScaleFactor(0.5).lineLimit(2).multilineTextAlignment(.center).accessibilityIdentifier("wordClock")
         case "Flip":
             HStack(spacing: 10) {
                 ForEach(Array(time.components(separatedBy: ":").enumerated()), id: \.offset) { _, part in
@@ -217,11 +290,11 @@ private struct BoardClock: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: time)
-            .font(.system(size: 128, weight: .semibold)).monospacedDigit()
-            .accessibilityElement(children: .ignore).accessibilityLabel(time)
+            .font(.system(size: faceSize * 0.85, weight: .semibold)).monospacedDigit()
+            .accessibilityElement(children: .ignore).accessibilityLabel(time).accessibilityIdentifier("flipClock")
         default:
             Text(time)
-                .font(.system(size: 150, weight: clock.style == "Bold" ? .heavy : .medium))
+                .font(.system(size: faceSize, weight: clock.style == "Bold" ? .heavy : .medium))
                 .foregroundColor(clock.style == "Outline" ? palette.surface : palette.ink)
                 .shadow(color: palette.ink, radius: clock.style == "Outline" ? 2 : 0)
                 .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)

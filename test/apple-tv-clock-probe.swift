@@ -6,7 +6,7 @@ struct ClockSnapshotProbe {
     static func main() throws {
         let data = FileHandle.standardInput.readDataToEndOfFile()
         let snapshots = try JSONDecoder().decode([SyncResult].self, from: data)
-        guard snapshots.count == 4,
+        guard snapshots.count == 5,
               let initialRevision = snapshots[0].revision,
               snapshots[3].revision == initialRevision + 2,
               let initialProfile = snapshots[0].screen,
@@ -33,6 +33,12 @@ struct ClockSnapshotProbe {
         }
 
         let runtime = ClockRuntime()
+        guard let mixed = snapshots[4].screen,
+              let layout = NativeBoardLayout(profile: mixed, defaultZone: utc, supportsClock: runtime.supports),
+              layout.name == "Pinned focus", layout.cells.map(\.title) == ["Calendar", "Clock", "List"],
+              layout.cells[0].clock == nil, layout.cells[2].clock == nil, layout.cells[1].clock != nil,
+              layout.cells[1].landscape.col == 9, layout.cells[1].landscape.row == 5,
+              layout.cells[1].portrait.width == 3 else { fatalError("Incorrect assigned board or native placement") }
         // Both instants fall in the same minute. This comparison works in every numeral system.
         let instant = Date(timeIntervalSince1970: 20)
         func secondsAreVisible(_ clock: ClockConfiguration) -> Bool {

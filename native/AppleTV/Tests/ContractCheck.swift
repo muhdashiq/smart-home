@@ -151,9 +151,61 @@ private func checkInterruption(backgroundSeconds: Double) async throws {
                "Keep an unexpired scan across interruption, replace an expired scan")
 }
 
+// Keep historic portrait widths when present, and accept explicit standard-template
+// frames (M = 4×2) without rescaling. Validate both axes before SwiftUI draws.
+private func checkBoardLayout() throws {
+    func frame(_ col: Int, _ row: Int, _ width: Int, _ height: Int) -> [String: Int] {
+        ["col": col, "row": row, "width": width, "height": height]
+    }
+    let widgets = [
+        ["id": "a", "type": "clock", "size": "M"],
+        ["id": "b", "type": "calendar", "size": "S"]
+    ]
+    func decode(_ slots: [[String: Any]], widgets placed: [[String: String]] = []) throws -> NativeBoardLayout? {
+        let board: [String: Any] = ["id": "v", "name": "Kitchen", "layout": "board",
+                                    "widgets": placed.isEmpty ? widgets : placed, "slots": slots]
+        let input: [String: Any] = ["id": "p", "views": ["v"], "customViews": [board]]
+        let data = try JSONSerialization.data(withJSONObject: input)
+        let profile = try JSONDecoder().decode(DisplayProfile.self, from: data)
+        return NativeBoardLayout(profile: profile, defaultZone: .current, supportsClock: { _, _ in true })
+    }
+
+    let calendar: [String: Any] = ["title": "Calendar", "landscape": frame(1, 1, 2, 2), "portrait": frame(5, 1, 2, 2)]
+    for width in [3, 4] {
+        let clock: [String: Any] = ["title": "Clock", "landscape": frame(7, 3, 4, 2), "portrait": frame(1, 1, width, 2)]
+        let layout = try decode([clock, calendar])
+        assertThat(layout?.cells.count == 2 && layout?.cells[0].id == "a" && layout?.cells[0].landscape.col == 7
+                   && layout?.cells[0].portrait.width == width && layout?.cells[0].clock != nil,
+                   "Use the supplied frames in each orientation")
+        assertThat(layout?.cells[1].title == "Calendar" && layout?.cells[1].clock == nil, "Preserve a named placeholder")
+        var overlap = calendar
+        overlap["portrait"] = frame(2, 1, 2, 2)
+        let overlapping = try decode([clock, overlap])
+        assertThat(overlapping == nil, "Reject overlap in either orientation")
+        var outside = calendar
+        outside["landscape"] = frame(Int.max, 1, 2, 2)
+        let invalid = try decode([clock, outside])
+        assertThat(invalid == nil, "Reject out-of-bounds positions before arithmetic")
+    }
+
+    let single: [String: Any] = ["title": "Clock", "landscape": frame(1, 1, 2, 2), "portrait": frame(1, 1, 2, 2)]
+    let sizes = [("S", 2, 2, 2, 2), ("M", 4, 2, 3, 2), ("L", 4, 4, 3, 4),
+                 ("W", 8, 2, 6, 2), ("F", 12, 6, 6, 10)]
+    for (size, w, h, pw, ph) in sizes {
+        let slot: [String: Any] = ["title": "Clock", "landscape": frame(1, 1, w, h), "portrait": frame(1, 1, pw, ph)]
+        let layout = try decode([slot], widgets: [["type": "clock", "size": size]])
+        assertThat(layout?.cells[0].clock != nil, "Clock declared size should render")
+    }
+    let wrongSize = try decode([single], widgets: [["type": "clock", "size": "F"]])
+    assertThat(wrongSize == nil, "Reject a slot whose declared size differs from its frames")
+    let countMismatch = try decode([single])
+    assertThat(countMismatch == nil, "Reject a partial set of frames")
+}
+
 @main
 private struct ContractCheck {
     @MainActor static func main() async throws {
+        try checkBoardLayout()
         let api = Rehearsal()
         let model = DisplayModel(service: api, wait: { _ in try Task.checkCancellation(); await Task.yield() })
         var claims: [String] = []

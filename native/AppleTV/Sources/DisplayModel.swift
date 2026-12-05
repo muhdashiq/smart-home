@@ -7,6 +7,7 @@ final class DisplayModel: ObservableObject {
         case connecting
         case pairing(PairChallenge, until: Date, connected: Bool, removed: Bool)
         case clock(ClockConfiguration)
+        case board(NativeBoardLayout)
         case chooseClock
     }
 
@@ -153,8 +154,11 @@ final class DisplayModel: ObservableObject {
                 defaultZone = try await service.householdTimeZone()
             }
             try Task.checkCancellation()
-            if let options = profile.fullscreenClock(defaultZone: defaultZone ?? .current) {
+            let zone = defaultZone ?? .current
+            if let options = profile.fullscreenClock(defaultZone: zone), clockRuntime.supports(size: "F", mode: options.mode) {
                 state = .clock(options)
+            } else if let board = NativeBoardLayout(profile: profile, defaultZone: zone, supportsClock: clockRuntime.supports) {
+                state = .board(board)
             } else { state = .chooseClock }
         } else { state = .chooseClock }
     }

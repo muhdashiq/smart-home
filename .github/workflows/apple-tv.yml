@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'native/AppleTV/**'
+      - 'src/widgets/clock/**'
       - 'test/apple-tv-*'
       - 'test/simulator-household.mjs'
       - 'server/platform.js'
@@ -11,6 +12,10 @@ on:
       - 'server/household-state.js'
       - '.github/workflows/apple-tv.yml'
   workflow_dispatch:
+
+concurrency:
+  group: apple-tv-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

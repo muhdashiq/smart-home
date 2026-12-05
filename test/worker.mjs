@@ -428,6 +428,16 @@ if (process.argv[2] === 'serve') {
   assert.equal((await api(origin, 'pair-poll', 'POST', challenge)).headers.get('set-cookie').split(';')[0], newCookie);
   const fullBoard = await (await api(origin, 'display-sync', 'POST', {}, newCookie)).json();
   assert.equal((await api(origin, 'pair-poll', 'POST', challenge)).headers.get('set-cookie'), null);
+  assert.equal(fullBoard.screen.customViews[0].slots, undefined, 'Legacy protocol is unchanged');
+  const projected = await (await api(origin, 'display-sync', 'POST', { syncProtocol, boardGeometry: 1 }, newCookie)).json();
+  const slots = projected.screen.customViews[0].slots;
+  assert.deepEqual(slots.map(slot => slot.title), ['Calendar', 'Clock', 'List']);
+  assert.deepEqual(slots.map(slot => slot.landscape), [
+    { col: 1, row: 1, width: 8, height: 4 }, { col: 9, row: 1, width: 4, height: 2 }, { col: 9, row: 3, width: 4, height: 2 },
+  ]);
+  assert.deepEqual(slots.map(slot => slot.portrait), [
+    { col: 1, row: 1, width: 6, height: 4 }, { col: 1, row: 5, width: 3, height: 2 }, { col: 4, row: 5, width: 3, height: 2 },
+  ]);
   assert.equal(fullBoard.screen.theme, 'garden');
   assert.equal(fullBoard.screen.customViews[0].name, 'Focus');
   assert.ok(fullBoard.sharedItems.some(item => item.id === 'parcel'));

@@ -7,7 +7,7 @@ import { ListMembers, memberKey, validMemberCode } from './list-members.js';
 import { mergeLists, plannerView } from './task-lists.js';
 import { TodoistConnections, widgetConnection } from './todoist.js';
 import config from '../public/household.json';
-import { collections, displayState, maxBody, normalizeState, validState } from './household-state.js';
+import { collections, displayState, maxBody, normalizeState, validState, withBoardGeometry } from './household-state.js';
 import { actionDurations, actionModes, isDisplayId, viewOptions } from '../src/display-settings.js';
 
 const api = '/api/household/';
@@ -62,6 +62,7 @@ function deviceChange(body) {
 function displayReport(body) {
   return {
     incremental: body?.syncProtocol === 'changes-v1',
+    boardGeometry: body?.boardGeometry === 1,
     baseline: validDeviceId(body?.baseline) ? body.baseline : null,
     since: Number.isSafeInteger(body?.since) ? String(body.since) : null,
     bookmark: isDisplayId(body?.screen) ? body.screen : 'default',
@@ -485,10 +486,12 @@ export const householdService = Base => class extends Base {
     const since = report.profile === profile && report.photoOverride === photoOverride && report.appearanceRevision === appearanceRevision ? report.since : null;
     const readProjection = revision => {
       const state = this.read(revision);
-      return state && displayState(state, profile, photoOverride, JSON.parse(device.appearance || '{}'));
+      if (!state) return null;
+      const projection = displayState(state, profile, photoOverride, JSON.parse(device.appearance || '{}'));
+      return report.boardGeometry ? withBoardGeometry(projection) : projection;
     };
     const board = report.incremental
-      ? await this.baselines.response(id, JSON.stringify([profile, appearanceRevision, photoOverride]), { ...report, since }, readProjection)
+      ? await this.baselines.response(id, JSON.stringify([profile, appearanceRevision, photoOverride, report.boardGeometry]), { ...report, since }, readProjection)
       : readProjection(since) || { unchanged: true };
     return { ...board, actions, appearanceRevision, photoOverride, canCheck: true, deviceId: id };
   }

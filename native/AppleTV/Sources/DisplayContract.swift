@@ -37,11 +37,15 @@ struct ClockOptions: Decodable {
 struct DisplayProfile: Decodable {
     struct Board: Decodable {
         struct Widget: Decodable {
+            let id: String?
             let type: String
             let size: String
             let settings: ClockOptions?
         }
         let id: String
+        let name: String?
+        let layout: String?
+        let slots: [NativeBoardLayout.Slot]?
         let widgets: [Widget]
     }
 
@@ -53,11 +57,18 @@ struct DisplayProfile: Decodable {
     let burnIn: Bool?
     let theme: String?
 
-    func fullscreenClock(defaultZone: TimeZone) -> ClockConfiguration? {
-        guard let board = customViews?.first(where: { $0.id == views.first }),
-              board.widgets.count == 1,
-              let widget = board.widgets.first, widget.type == "clock", widget.size == "F" else { return nil }
+    var activeCustomBoard: Board? {
+        customViews?.first(where: { $0.id == views.first })
+    }
 
+    func fullscreenClock(defaultZone: TimeZone) -> ClockConfiguration? {
+        guard let board = activeCustomBoard, board.widgets.count == 1,
+              let widget = board.widgets.first, widget.size == "F" else { return nil }
+        return clockConfiguration(for: widget, defaultZone: defaultZone)
+    }
+
+    func clockConfiguration(for widget: Board.Widget, defaultZone: TimeZone) -> ClockConfiguration? {
+        guard widget.type == "clock", ["S", "M", "L", "W", "F", "compact", "wide"].contains(widget.size) else { return nil }
         let options = widget.settings
         let mode = options?.mode ?? "Digital"
         guard ["Digital", "Analog", "Word", "Flip"].contains(mode) else { return nil }
@@ -116,6 +127,7 @@ struct SyncCursor: Encodable {
     let screen = "default"
     let build = "tvos-clock-1"
     let syncProtocol = "changes-v1"
+    let boardGeometry = 1
     var baseline: String?
     var since: Int?
     var profile: String?
