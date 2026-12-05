@@ -189,7 +189,7 @@ export default function DeviceManager({ onAccessChange, displays, startOpen = fa
   }
 
   async function remove(device) {
-    if (!window.confirm('Remove “' + device.name + '”? It will need to pair again to see household updates.')) return;
+    if (!window.confirm('Remove “' + device.name + '”? When it’s online, this display will return to setup. You can pair it again.')) return;
     setBusy(true);
     setMessage('');
     try {

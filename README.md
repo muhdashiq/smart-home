@@ -56,6 +56,8 @@ When signed in as a member, new lists default to **Personal**. Choose **Family**
 2. Choose **Scan** on Home or Displays. Scan the QR or choose **Enter pairing code** and type the six characters shown on the display. Your phone camera can also open the QR link directly.
 3. Enter the display name, choose or type a room, and tap **Continue · choose layout**. Choose a new board and theme or reuse an existing layout. Select **Approve device**. Codes expire after ten minutes and each setup can be approved once.
 
+To disconnect a TV, select it in **Displays**, open the gear and choose **Remove display**. When the TV next connects, it shows a fresh pairing code. Use that code in Companion to set it up again.
+
 For iPad use over a local HTTP connection, enter the pairing code if the browser cannot open its camera. A production build served over HTTPS or localhost supports the offline kiosk shell.
 
 ## Use Companion

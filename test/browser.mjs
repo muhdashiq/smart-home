@@ -9,6 +9,7 @@ import { testCompanionInstall } from './companion-install-browser.mjs';
 import { testResponsiveInputs } from './responsive-inputs-browser.mjs';
 import { testStartup } from './startup-browser.mjs';
 import { testPrepare } from './prepare-browser.mjs';
+import { testTvPairingRecovery } from './tv-pairing-recovery-browser.mjs';
 
 const installOnly = process.argv[2] === '--companion-install';
 const startupOnly = process.argv[2] === '--startup';
@@ -80,8 +81,12 @@ async function testBrowser() {
     return result.result.value;
   }
 
+  const runTvPairingRecovery = () => testTvPairingRecovery({ browserCommand, command, evaluate, waitFor, origin });
+  if (process.argv[2] === '--tv-pairing-recovery') return runTvPairingRecovery();
+
   if (!installOnly) await testStartup({ command, events, evaluate, waitFor, origin });
   if (startupOnly) return;
+
   await testCompanionInstall({ command, browserCommand, evaluate, waitFor, origin, server });
   if (installOnly) return;
 
@@ -539,6 +544,7 @@ async function testBrowser() {
   console.log('Chrome passed mobile Companion quick actions, list sharing, private event isolation, sharing an event, and persistence.');
   await testPrepare({ command, evaluate, waitFor, origin, server, click, fill, clickSelector, moveWithKeyboard });
   await testResponsiveInputs({ command, evaluate, waitFor, origin, click, fill });
+  await runTvPairingRecovery();
 }
 
 try {

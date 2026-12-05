@@ -109,7 +109,8 @@ function App() {
   const [config, setConfig] = useState(() => readStorage('home-display-config') || DEFAULT_CONFIG);
   const report = useRef({});
   const previewDevice = preview ? new URLSearchParams(window.location.search).get('device') || '' : '';
-  const { board, actions, canCheck, deviceId, syncedAt, stale, locked } = useDisplayBoard(screenId, report, preview, previewDevice);
+  const { board, actions, canCheck, deviceId, syncedAt, stale, pairingReason } = useDisplayBoard(screenId, report, preview, previewDevice);
+  const locked = Boolean(pairingReason);
   const active = useActiveActions(actions);
   const settings = board?.screen || defaultScreen;
 
@@ -168,7 +169,7 @@ function App() {
   }, []);
 
   if (locked && preview) return <LaunchScreen>Preview unavailable. Reopen the display in Companion.</LaunchScreen>;
-  if (locked) return <main className="kiosk-pairing"><PairDisplay /></main>;
+  if (locked) return <main className="kiosk-pairing"><PairDisplay previouslyPaired={pairingReason === 'unpaired'} /></main>;
   if (board && !board.screen) return <LaunchScreen>This display link is no longer assigned.</LaunchScreen>;
   if (!board) return <LaunchScreen>
     {stale ? 'Waiting for a connection to Home Display.' : 'Loading household display…'}

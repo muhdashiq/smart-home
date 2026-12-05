@@ -267,6 +267,11 @@ if (process.argv[2] === 'serve') {
   assert.equal((await api(origin, 'devices?id=' + kitchen.deviceId, 'DELETE', undefined, plannerCookie)).status, 200);
   assert.equal((await api(origin, 'devices?id=' + kitchen.deviceId, 'DELETE', undefined, plannerCookie)).status, 200);
   assert.equal((await api(origin, 'display?since=0', 'GET', undefined, kitchen.deviceCookie)).status, 401);
+  const mixedCookies = kitchen.deviceCookie + '; ' + plannerCookie;
+  assert.equal((await api(origin, 'display-sync', 'POST', {}, mixedCookies)).status, 401);
+  const plannerPreview = await api(origin, 'display?screen=night', 'GET', undefined, mixedCookies);
+  assert.equal(plannerPreview.status, 200);
+  assert.equal((await plannerPreview.json()).screen.id, 'night');
   assert.equal((await api(origin, 'pair-approve', 'POST', kitchen.request, plannerCookie)).status, 410);
   assert.deepEqual(await (await api(origin, 'pair-poll', 'POST', kitchen.request)).json(), { paired: false });
   assert.deepEqual(await (await api(origin, 'display?since=' + saved.revision, 'GET', undefined, ipad.deviceCookie)).json(), { unchanged: true });
@@ -370,7 +375,11 @@ if (process.argv[2] === 'serve') {
   delete reopen.tasks.find(row => row.id === 'parcel').completedAt;
   assert.equal((await put(alice, reopen)).status, 200);
   assert.ok(!(await snapshot(ben)).tasks.find(row => row.id === 'parcel').completedAt);
+  const startedAt = Math.floor(Date.now() / 1000);
   const challenge = await (await api(origin, 'pair-start', 'POST')).json();
+  assert.ok(Number.isInteger(challenge.expiresIn) && challenge.expiresIn > 0);
+  const issuedAt = challenge.expires - challenge.expiresIn;
+  assert.ok(issuedAt >= startedAt && issuedAt <= Math.floor(Date.now() / 1000));
   assert.match(challenge.shortCode, /^[A-Z2-9]{6}$/);
   assert.equal((await api(origin, 'pair-lookup', 'POST', { shortCode: challenge.shortCode }, alice)).status, 403);
   const matchCode = await (await api(origin, 'pair-lookup', 'POST', { shortCode: challenge.shortCode }, plannerCookie)).json();

@@ -51,9 +51,10 @@ function cacheBoard(snapshot) {
 export function useDisplayBoard(screenId, report, preview = false, previewDevice = '') {
   const [snapshot, setSnapshot] = useState(() => preview ? null : readBoard(screenId));
   const current = useRef(snapshot);
+  const hadPairedDevice = useRef(Boolean(snapshot?.deviceId));
   const [stale, setStale] = useState(() => navigator.onLine === false);
   const [synced, setSynced] = useState(false);
-  const [locked, setLocked] = useState(false);
+  const [pairingReason, setPairingReason] = useState(null);
   const revision = useRef(-1);
 
   useEffect(() => {
@@ -87,6 +88,7 @@ export function useDisplayBoard(screenId, report, preview = false, previewDevice
         }
         if (!active) return;
         const { actions = [], photoOverride = false, canCheck = false, deviceId = '', transport, ...board } = result;
+        if (deviceId) hadPairedDevice.current = true;
         const previous = current.current;
         if (!result.unchanged) {
           revision.current = result.revision;
@@ -104,8 +106,8 @@ export function useDisplayBoard(screenId, report, preview = false, previewDevice
           else if (!preview) clearCache();
         }
         if (transport && !unsubscribe) unsubscribe = subscribeChanges(transport, refresh);
+        setPairingReason(null);
         setSynced(true);
-        setLocked(false);
         setStale(false);
         if (!preview && canCheck && await flushChecks(deviceId, current.current?.board?.screen?.id)) again = true;
       } catch (error) {
@@ -114,10 +116,10 @@ export function useDisplayBoard(screenId, report, preview = false, previewDevice
           unsubscribe?.();
           unsubscribe = null;
           revision.current = -1;
+          setPairingReason(hadPairedDevice.current ? 'unpaired' : 'setup');
           current.current = null;
           setSnapshot(null);
           if (!preview) clearCache();
-          setLocked(true);
           setStale(false);
           return;
         }
@@ -156,7 +158,7 @@ export function useDisplayBoard(screenId, report, preview = false, previewDevice
 
   // Only use the saved assignment on startup when the server cannot be reached.
   const visible = synced || stale ? snapshot : null;
-  return { board: visible?.board, actions: visible?.actions, canCheck: visible?.canCheck, deviceId: visible?.deviceId, syncedAt: visible?.syncedAt, stale, locked };
+  return { board: visible?.board, actions: visible?.actions, canCheck: visible?.canCheck, deviceId: visible?.deviceId, syncedAt: visible?.syncedAt, stale, pairingReason };
 }
 
 export function useScreenSlide(settings, photoCount, paused) {

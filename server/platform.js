@@ -158,7 +158,9 @@ async function pairDisplay(request, env, action) {
     const id = challenge + '.' + await signature(code, 'pair-id', challenge);
     const shortCode = await household.startPairing(id, expires);
     if (!shortCode) return send(429, { error: 'Too many pending displays. Try again shortly.' });
-    return send(200, { id, shortCode, expires, proof: await signature(code, 'pair-proof', id) });
+    const proof = await signature(code, 'pair-proof', id);
+    const expiresIn = Math.max(0, expires - Math.floor(Date.now() / 1000));
+    return send(200, { id, shortCode, expires, expiresIn, proof });
   }
 
   if (['pair-approve', 'pair-lookup', 'pair-cancel'].includes(action) && isMember(request)) return send(403, { error: 'Use the household operator code to pair displays.' });
@@ -622,8 +624,7 @@ export default {
         if (id) {
           const board = await household.syncDisplay(id, report);
           if (board) return send(200, { ...board, transport });
-        }
-        if (await hasPlannerSession(request, env.PLANNER_CODE)) {
+        } else if (await hasPlannerSession(request, env.PLANNER_CODE)) {
           const state = await household.read(report.since);
           return send(200, state ? { ...displayState(state, report.bookmark), transport } : { unchanged: true });
         }
