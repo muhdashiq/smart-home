@@ -3,7 +3,7 @@ dialog.widget-sheet {
   --ws-muted:var(--muted,#565d59); --ws-rule:var(--line,#d5dad4); --ws-soft:var(--raised,#edefeb);
   position:fixed; inset:0; width:min(100%,570px); max-width:none; height:100vh; height:100dvh;
   max-height:none; margin:0 auto; padding:0; border:0; color:var(--ws-ink); background:var(--ws-bg);
-  font:400 16px/1.25 Inter,system-ui,sans-serif; box-sizing:border-box; text-align:start; overflow:hidden;
+  font:400 16px/1.25 Inter,system-ui,sans-serif; box-sizing:border-box; text-align:start; overflow:hidden; overflow-wrap:anywhere;
 }
 dialog.widget-sheet[open] { display:flex; flex-direction:column; }
 dialog.widget-sheet::backdrop { background:rgb(20 27 22 / 45%); }
@@ -54,9 +54,11 @@ dialog.widget-sheet .ws-sizes button,dialog.widget-sheet .ws-modes button { back
 dialog.widget-sheet .ws-modes button { border-radius:99px; height:40px; min-height:40px; font-weight:500; }
 dialog.widget-sheet .ws-sizes button:disabled,dialog.widget-sheet .ws-modes button:disabled { opacity:.35; }
 dialog.widget-sheet .ws-sizes button[aria-pressed=true],dialog.widget-sheet .ws-modes button[aria-pressed=true],dialog.widget-sheet .ws-add { background:var(--ws-ink); color:var(--ws-card); border-color:var(--ws-ink); }
-dialog.widget-sheet .ws-add { height:54px; flex:none; border-radius:16px; font-weight:600; }
+dialog.widget-sheet .ws-add { padding:17px 12px; flex:none; border-radius:16px; font-weight:600; }
 dialog.widget-sheet .ws-add:disabled { opacity:.5; }
 .ws-list,.ws-add-city { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.ws-list { flex-wrap:wrap; }
+.ws-list select { min-width:0; max-width:100%; }
 .ws-settings-scroll { display:flex; flex-direction:column; gap:16px; overflow:auto; padding:16px 20px 32px; }
 dialog.widget-sheet .ws-card { background:var(--ws-card); border-radius:22px; padding:6px 16px; }
 .ws-cities header { display:flex; align-items:baseline; justify-content:space-between; padding:10px 0 4px; }

@@ -33,8 +33,9 @@
 .planner h2 { font-size: 26px; }
 .planner h3 { font-size: 19px; }
 .planner-muted { color: var(--muted); }
-.planner-user label { display: inline-block; margin: 10px 8px 10px 0; color: var(--muted); }
-.planner-user select { margin-left: 5px; min-width: 145px; }
+.planner-user { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 10px; }
+.planner-user label { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; max-width: 100%; color: var(--muted); }
+.planner-user select { min-width: min(145px, 100%); }
 .planner button, .planner input, .planner select, .setting-duration select {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -43,6 +44,10 @@
   padding: 9px 11px;
   min-height: 38px;
 }
+.planner :where(input, select, textarea) { min-width: 0; max-width: 100%; }
+.planner select { font: inherit; }
+.planner :is(.record, .itinerary, .photo-grid, .edit-form, .planner-message) { overflow-wrap: anywhere; }
+.planner .record > * { min-width: 0; max-width: 100%; }
 .planner button:disabled { opacity: .55; }
 .planner button:hover { background: var(--raised); }
 .planner button.primary { background: var(--accent); color: var(--canvas); font-weight: 650; border-color: var(--accent); }
@@ -152,7 +157,6 @@
   border-radius: 12px; color: var(--ink); background: var(--surface); cursor: pointer;
 }
 .prepare-settings-body { margin-top: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.prepare-settings-body .planner-user { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .prepare-settings-body .theme-picker { margin: 12px 0; }
 .prepare-nav { margin-bottom: 16px; }
 .prepare-nav-main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface); }
@@ -172,7 +176,6 @@
 .prepare .record-actions .check-label { padding-right: 6px; }
 .prepare .record-actions input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: var(--accent); }
 .prepare .record { gap: 8px 18px; }
-.prepare .record > div, .prepare .record > label { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .prepare .record h3 { font-size: 18px; }
 .prepare .record p { line-height: 1.45; }
 .prepare-empty { padding: 20px 14px; margin: 12px 0; background: var(--raised); color: var(--muted); border-radius: 10px; line-height: 1.5; }
@@ -187,6 +190,6 @@
 
 @media (max-width: 550px) {
   .prepare .record-actions { flex-basis: 100%; }
-  .prepare .unlock label input, .prepare .planner-user select { display: block; margin: 5px 0 0; }
+  .prepare .unlock label input { display: block; margin: 5px 0 0; }
   .prepare .task-list-controls > label { flex-basis: 100%; }
 }

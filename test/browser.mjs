@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { testCompanionInstall } from './companion-install-browser.mjs';
+import { testResponsiveInputs } from './responsive-inputs-browser.mjs';
 import { testPrepare } from './prepare-browser.mjs';
 
 const installOnly = process.argv[2] === '--companion-install';
@@ -135,6 +136,18 @@ async function testBrowser() {
   }
   await clickSelector('.device-list-row');
   await waitFor(() => evaluate("Boolean(document.querySelector('.device-boards button'))"), 'paired device board');
+  await command('Emulation.setDeviceMetricsOverride', { width: 320, height: 350, deviceScaleFactor: 1, mobile: true });
+  await clickSelector('button[aria-label="Device settings"]');
+  const longRoom = 'R'.repeat(60);
+  await evaluate("Array.from(document.querySelectorAll('.phone-setting-row button')).find(b => b.querySelector('strong')?.textContent === 'Room').click()");
+  await fill('.phone-setting-row form input', longRoom);
+  await clickSelector('.phone-setting-row form button:not([type=button])');
+  await waitFor(() => evaluate(`document.querySelector('.phone-settings')?.textContent.includes(${JSON.stringify(longRoom)}) && !document.querySelector('.phone-setting-row form')`), 'saved long room');
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= 321'), 'Saved room fits the settings screen');
+  await clickSelector('button[aria-label="Back to display"]');
+  assert.ok(await evaluate(`document.querySelector('.device-detail-name').textContent.includes(${JSON.stringify(longRoom)})`));
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= 321'), 'Saved room fits display details');
+  await command('Emulation.clearDeviceMetricsOverride');
   await clickSelector('.device-boards button');
   await waitFor(() => evaluate("Boolean(document.querySelector('.spatial-map'))"), 'spatial board editor');
   await click('Paper');
@@ -179,7 +192,12 @@ async function testBrowser() {
   await fill('select:has(option[value="24"])', '24');
   await addFlexibleBoard();
   await evaluate("Array.from(document.querySelectorAll('.display-editor label')).find(label => label.textContent.trim() === 'Show date').querySelector('input').click()");
+  const longBoard = 'B'.repeat(60);
+  await fill('input[name=viewName]', longBoard);
+  await command('Emulation.setDeviceMetricsOverride', { width: 320, height: 350, deviceScaleFactor: 1, mobile: true });
   await click('Add widget');
+  await waitFor(() => evaluate(`document.querySelector('.ws-add')?.textContent === 'Add to ' + ${JSON.stringify(longBoard)}`), 'long board name in widget picker');
+  assert.ok(await evaluate("Array.from(document.querySelectorAll('.widget-picker, .ws-picker-sheet, .ws-add')).every(el => el.scrollWidth <= el.clientWidth + 1)"), 'Long board name fits its sheet and Add button');
   await fill('input[aria-label="Search widgets"]', 'no such result');
   assert.equal(await evaluate("document.querySelectorAll('button[data-widget-type]').length"), 0);
   await click('Clear search');
@@ -187,7 +205,9 @@ async function testBrowser() {
   await fill('input[aria-label="Search widgets"]', 'temperature');
   assert.ok(await evaluate("Boolean(document.querySelector('button[data-widget-type=current]'))"));
   await clickSelector('button[data-widget-type=current]');
-  await click('Add to View 1');
+  await click('Add to ' + longBoard);
+  await fill('input[name=viewName]', 'View 1');
+  await command('Emulation.clearDeviceMetricsOverride');
   for (const type of ['forecast', 'todo', 'photos']) await addWidget(type, 'View 1');
   await click('Preview draft');
   const previewFrame = 'iframe[title="Draft display preview"]';
@@ -514,6 +534,7 @@ async function testBrowser() {
   await click('Account');
   console.log('Chrome passed mobile Companion quick actions, list sharing, private event isolation, sharing an event, and persistence.');
   await testPrepare({ command, evaluate, waitFor, origin, server, click, fill, clickSelector, moveWithKeyboard });
+  await testResponsiveInputs({ command, evaluate, waitFor, origin, click, fill });
 }
 
 try {

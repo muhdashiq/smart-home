@@ -59,7 +59,7 @@
 .comp-today > p { color:var(--muted); padding:14px 0; font-size:15px; }
 .companion .comp-today button { display:flex; gap:12px; align-items:center; min-height:50px; border:0; border-radius:0; background:transparent; text-align:start; padding:6px 0; width:100%; }
 .comp-today > * + * { border-top:1px solid var(--comp-rule) !important; }
-.comp-today strong { flex:1; font-weight:550; }
+.comp-today strong { min-width:0; overflow-wrap:anywhere; flex:1; font-weight:550; }
 .comp-today time,.comp-count { min-width:48px; font-size:14px; font-variant-numeric:tabular-nums; }
 .comp-count { color:var(--comp-green); font-weight:600; }
 .comp-subnav { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:16px; }
@@ -103,10 +103,10 @@
 }
 :root[style*="color-scheme: light"] .companion { --comp-green: #157a42; }
 .comp-device-detail details > summary, .comp-account-tools summary { font-weight:600; }
-.companion .edit-form > label { display:grid; gap:6px; max-width:32rem; margin-block:12px; }
+.companion .edit-form > label { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; max-width:32rem; margin-block:12px; }
 .companion .edit-form > label.check-label { display:flex; }
 .companion input[type=checkbox],.companion input[type=radio] { min-height:0; }
-.comp-devices { max-width: 760px; }
+.comp-devices { max-width: 760px; overflow-wrap: anywhere; }
 .device-room-filter {display:flex; gap:12px; align-items:center; margin:12px 0; color:var(--muted);}
 .device-empty, .device-sheet,.device-boards,.device-more { background:var(--surface); border-radius:22px; padding:16px; }
 .device-empty { display:grid; justify-items:start; gap:12px; padding:24px; }
@@ -167,7 +167,7 @@
 .comp-row-icon.blue {background:#e5edf8;color:#426cb3}
 .comp-row-label {display:flex;flex:1;min-width:0;flex-direction:column;line-height:1.35;gap:2px}
 .comp-row-label strong {font-weight:600;font-size:15px;overflow-wrap:anywhere}
-.comp-row-label small,.comp-group-empty {font-size:12px;color:var(--muted)}
+.comp-row-label small,.comp-group-empty {overflow-wrap:anywhere;font-size:12px;color:var(--muted)}
 .comp-audience {display:flex;align-items:center;border-radius:20px;background:var(--raised);padding:3px}
 .companion .comp-audience button {min-height:30px;padding:4px 6px;font-size:11px;color:var(--muted);border:0;background:transparent;border-radius:16px}
 .companion .comp-audience button:disabled {opacity:1;cursor:default}
@@ -190,6 +190,7 @@
 .planner.companion.comp-board-editing {display:block}.comp-board-editing .comp-main,.comp-board-editing .planner-section {padding:0;margin:0;max-width:none;border:0;border-radius:0}
 @media(max-width:799px) {
   .comp-main:has(.comp-home,.comp-collection) {padding:clamp(30px,7.1vh,60px) 20px calc(100px + env(safe-area-inset-bottom))}
+  html:has(.companion:not(.companion-entry, .comp-board-editing)) {scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom))}
   .comp-rail {min-height:84px;padding:6px 8px max(12px,env(safe-area-inset-bottom));box-sizing:border-box}
   .companion .comp-nav [aria-current] {color:var(--ink)}
   .comp-main .comp-section-title h2 {font-size:17px;margin:0}
