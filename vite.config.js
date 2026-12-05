@@ -16,6 +16,9 @@ function displayBuildVersion() {
 }
 
 export default defineConfig({
+  build: {
+    rollupOptions: { input: { display: 'index.html', prepare: 'prepare/index.html' } },
+  },
   server: {
     allowedHosts: ['mac-mini.local'],
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.home-display/**'] },

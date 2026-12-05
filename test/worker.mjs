@@ -118,16 +118,29 @@ function api(origin, action, method = 'GET', body, cookie, requestOrigin = origi
 
 if (process.argv[2] === 'serve') {
   const dir = new URL('../dist/', import.meta.url);
+  const assetTypes = { html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', webmanifest: 'application/manifest+json' };
   env.ASSETS = {
     async fetch(request) {
-      const path = new URL(request.url).pathname;
-      const file = path === '/' || path === '/planner' ? 'index.html' : path.slice(1);
-      const type = file.endsWith('.html') ? 'text/html' : file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream';
+      const url = new URL(request.url);
+      if (url.pathname === '/prepare') {
+        url.pathname = '/prepare/';
+        return Response.redirect(url, 308);
+      }
+      const pages = { '/': 'index.html', '/planner': 'index.html', '/prepare/': 'prepare/index.html' };
+      const file = pages[url.pathname] ?? url.pathname.slice(1);
+      const type = assetTypes[file.split('.').pop()] ?? 'application/octet-stream';
       try { return new Response(readFileSync(new URL(file, dir)), { headers: { 'Content-Type': type } }); }
       catch { return new Response('Missing', { status: 404 }); }
     },
   };
+  // Dropping connections also takes the service worker offline, independently of Chrome's page emulation.
+  let offline = false;
+  process.on('message', message => {
+    offline = message.offline;
+    process.send({ offline });
+  });
   createServer(async (req, res) => {
+    if (offline) return req.socket.destroy();
     try {
       const method = req.method;
       const body = method === 'GET' || method === 'HEAD' ? undefined : Readable.toWeb(req);

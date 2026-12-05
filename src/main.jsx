@@ -14,6 +14,7 @@ import { useDisplayUpdates } from './useDisplayUpdates';
 import { useActiveActions, useDeviceReport } from './useDeviceActions';
 import { useScreenWakeLock } from './useScreenWakeLock';
 import SleepClock from './SleepClock';
+import { initializePrepareApp } from './PrepareInstall';
 import { defaultScreen, defaultSleep, sleepingAt } from './display-settings';
 
 const WidgetPreview = lazy(() => import('./WidgetPreview'));
@@ -161,6 +162,14 @@ function App() {
 const path = window.location.pathname.replace(/\/$/, '');
 let page = <App />;
 if (path === '/planner') page = <Suspense fallback={<main className="planner">Loading Planner…</main>}><Planner /></Suspense>;
+if (path === '/prepare' || path === '/prepare/index.html') {
+  if (window.location.pathname === '/prepare') {
+    window.location.replace('/prepare/' + window.location.search + window.location.hash);
+  } else {
+    initializePrepareApp();
+  }
+  page = <Suspense fallback={<main className="planner" role="status">Loading Prepare…</main>}><Planner prepare /></Suspense>;
+}
 if (path === '' && new URLSearchParams(window.location.search).get('widget-preview') === '1') {
   page = <Suspense fallback={<main>Loading widget preview…</main>}><WidgetPreview /></Suspense>;
 }

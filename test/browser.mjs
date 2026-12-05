@@ -4,8 +4,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { testPrepare } from './prepare-browser.mjs';
 
-const server = spawn(process.execPath, [new URL('./worker.mjs', import.meta.url).pathname, 'serve'], { stdio: ['ignore', 'pipe', 'inherit'] });
+const server = spawn(process.execPath, [new URL('./worker.mjs', import.meta.url).pathname, 'serve'], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
 const profile = mkdtempSync(join(tmpdir(), 'home-display-test-'));
 const executable = process.env.CHROME_BIN || (process.platform === 'darwin'
   ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -423,6 +424,7 @@ try {
   await click('Sign in with member code');
   await waitFor(() => evaluate("document.querySelector('.planner-user select')?.disabled && document.querySelector('.planner-tabs [aria-current]')?.textContent === 'Tasks'"), 'mobile member login');
   console.log('Chrome passed member enrollment, personal list creation, checking, reopening, sharing and member sign-in at phone width.');
+  await testPrepare({ command, evaluate, waitFor, origin, server, click, fill, clickSelector, moveWithKeyboard });
 } finally {
   socket?.close();
   chrome.kill();

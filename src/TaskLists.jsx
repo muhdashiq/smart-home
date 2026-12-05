@@ -35,7 +35,7 @@ export function MemberAccess({ people, actor, signedIn, onLogin }) {
   </details>;
 }
 
-export default function TaskLists({ state, selected, onSelect, save, busy }) {
+export default function TaskLists({ state, selected, onSelect, save, busy, prepare = false }) {
   const [creating, setCreating] = useState(false);
   const active = state.lists.find(list => list.id === selected);
   async function create(event) {
@@ -54,7 +54,7 @@ export default function TaskLists({ state, selected, onSelect, save, busy }) {
       await save('lists', state.lists.map(list => list.id === active.id ? { ...list, visibility: 'family' } : list));
     }
   }
-  return <div className="edit-form">
+  return <div className={prepare ? 'task-list-controls' : 'edit-form'}>
     <label>Task list<select value={selected} onChange={event => onSelect(event.target.value)}>
       {['personal', 'family'].map(scope => <optgroup key={scope} label={scope === 'family' ? 'Family lists' : 'Personal lists'}>
         {state.lists.filter(list => list.visibility === scope).map(list => <option key={list.id} value={list.id}>
