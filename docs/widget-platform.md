@@ -12,7 +12,7 @@ Choose **Add widget**, select a package, inspect its sample, and choose a suppor
 
 **Preview draft** renders sample data at the selected target size. Return to the editor to change a widget or its placement. **Cancel** discards edits. **Save display** updates the profile. The boards checked in **Boards in rotation** appear on the display in the listed order.
 
-The standard grid uses 12 columns and 6 rows in landscape, and 6 columns and 10 rows in portrait. In landscape the standard widget sizes are S (2 × 2), M (4 × 2), L (4 × 4), W (8 × 2), XL (8 × 4) and F (12 × 6). The editor checks capacity in both orientations. A profile supports up to 12 custom boards, each with up to 12 instances. Flexible grid and Stack support the earlier layouts and compact, wide and full sizes.
+The standard grid uses 12 columns and 6 rows in landscape, and 6 columns and 10 rows in portrait. In landscape the standard widget sizes are S (2 × 2), M (4 × 2), L (4 × 4), W (8 × 2), XL (8 × 4) and F (12 × 6). The editor checks capacity in both orientations. A profile supports up to 12 custom boards. A standard board fits up to 15 instances, including a portrait wall of fifteen S tiles. Flexible grid and Stack each allow up to 12 instances. Flexible grid and Stack support the earlier layouts and compact, wide and full sizes.
 
 | Widget | Content and settings | Supported sizes |
 | --- | --- | --- |

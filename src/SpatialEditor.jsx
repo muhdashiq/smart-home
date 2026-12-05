@@ -1,7 +1,7 @@
 import { citiesFitSize } from './widgets/clock/capacity.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { boardFits, dimensions, placeWidgets } from './board-layout';
+import { boardFits, dimensions, placeWidgets, widgetLimit } from './board-layout';
 import { familyFits, familyPlacement, familyTilesFor, tileDefinition } from './family-tiles';
 import { upgradeDisplayInstances, widgetCatalog } from './widget-catalog';
 import WidgetLibrary from './WidgetLibrary';
@@ -29,6 +29,7 @@ export default function SpatialEditor({ profile, boardId, assigned = [], lists =
   const family = boardId === 'family';
   const [original] = useState(() => upgradeDisplayInstances(profile));
   const view = original.customViews?.find(board => board.id === boardId);
+  const limit = widgetLimit(view?.layout);
   const title = family ? 'Family hub' : view.name;
   const [tiles, setTiles] = useState(() => family ? familyTilesFor(original) : view.widgets);
   const [selection, select] = useState(() => family && tiles.some(tile => tile.id === 'groceries') ? 'groceries' : tiles[0]?.id);
@@ -61,7 +62,7 @@ export default function SpatialEditor({ profile, boardId, assigned = [], lists =
     setMessage(spec.title + ' removed.');
   }
   function add(tile) {
-    if (!fit([...tiles,tile]) || tiles.length >= 12) return;
+    if (!fit([...tiles,tile]) || tiles.length >= limit) return;
     setTiles([...tiles,tile]); select(tile.id); setPage('board'); setMessage(''); setUndo(null);
   }
   function setStyle(value) {
@@ -98,7 +99,7 @@ export default function SpatialEditor({ profile, boardId, assigned = [], lists =
     ? { cities:['New York','Dubai','Tokyo'], format:'24-hour' } : picked?.settings;
   return createPortal(<dialog {...modal} tabIndex={-1} className={'spatial-editor spatial-' + page} aria-label={'Edit ' + title}>
     {page === 'picker' ? <WidgetLibrary viewName={title} onBack={back} onAdd={add} lists={lists}
-      fits={tile => tiles.length < 12 && fit([...tiles,tile])} /> :
+      fits={tile => tiles.length < limit && fit([...tiles,tile])} /> :
     page === 'clock' ? <ClockSettings widget={{...picked,settings:preset}} timeZone={profile.timeZone || undefined}
       clockFormat={profile.clockFormat} onBack={back} onChange={next => { update({...picked,settings:next.settings}); setPage('board'); }}/> :
     page === 'settings' ? <div className="spatial-form">
@@ -134,7 +135,7 @@ export default function SpatialEditor({ profile, boardId, assigned = [], lists =
               update({...tile,position:{col:layout[i].col+dx,row:layout[i].row+dy}});
             }}>{tileDefinition(tile).title}<small>{tile.size}</small>
           </button>)}</div></div>
-        <button className="spatial-add" type="button" disabled={tiles.length>=12} onClick={()=>{setPage('picker');setMessage('');}}>
+        <button className="spatial-add" type="button" disabled={tiles.length>=limit} onClick={()=>{setPage('picker');setMessage('');}}>
           <span aria-hidden="true">＋</span>Add widget
         </button>
         {message && <div className="spatial-message" role="status">{message}{undo && <button type="button" onClick={()=>{

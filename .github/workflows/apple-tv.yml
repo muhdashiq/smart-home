@@ -1,0 +1,57 @@
+name: Check Apple TV prototype
+
+on:
+  pull_request:
+    paths:
+      - 'native/AppleTV/**'
+      - 'src/widgets/clock/**'
+      - 'src/board-layout.js'
+      - 'src/widget-catalog.js'
+      - 'test/apple-tv-*'
+      - 'test/simulator-*.mjs'
+      - 'server/platform.js'
+      - 'server/display-deltas.js'
+      - 'server/household-state.js'
+      - '.github/workflows/apple-tv.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: apple-tv-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  simulator-build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Identify simulator toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk appletvsimulator --show-sdk-version
+      - name: Check display contract
+        run: bash native/AppleTV/check.sh
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Render snapshots from the household service in Swift
+        run: node test/apple-tv-rehearsal.mjs --native-clock
+      - name: Build for Apple TV Simulator
+        run: >-
+          xcodebuild -project native/AppleTV/HomeDisplayTV.xcodeproj
+          -scheme HomeDisplayTV -configuration Debug
+          -destination 'generic/platform=tvOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build
+      - name: Pair and edit on phone Companion, verify the clock on a booted Apple TV
+        run: bash native/AppleTV/simulator-journey.sh

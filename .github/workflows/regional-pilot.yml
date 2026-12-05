@@ -1,0 +1,125 @@
+name: Check regional database pilot
+
+on:
+  pull_request:
+    paths:
+      - 'backend/regional/**'
+      - 'native/Companion/**'
+      - '.github/workflows/regional-pilot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tenancy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        region: [EU, US]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pilot-test-only
+          POSTGRES_DB: region_pilot
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exercise region, membership and versioned board access
+        env:
+          PGHOST: localhost
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: pilot-test-only
+          PGDATABASE: region_pilot
+          PGOPTIONS: -c test.region=${{ matrix.region }}
+        run: >-
+          psql -X -v ON_ERROR_STOP=1
+          -f backend/regional/tests/auth-fixture.sql
+          -f backend/regional/001_households.sql
+          -f backend/regional/002_layouts.sql
+          -f backend/regional/003_display_pairing.sql
+          -f backend/regional/004_display_settings.sql
+          -f backend/regional/tests/access.sql
+          -f backend/regional/tests/layouts.sql
+          -f backend/regional/tests/display-pairing.sql
+          -f backend/regional/tests/display-settings.sql
+
+  email-session:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend/regional
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.75.0
+      - name: Start disposable Auth, API gateway, PostgREST and database
+        run: supabase start -x storage-api,imgproxy,edge-runtime,studio,postgres-meta,logflare,vector,supavisor
+      - name: Initialize regional placement and verify built-in layouts
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f tests/layouts.sql
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 \
+            -c "insert into home_display.project_region (region) values ('EU')" \
+            -c "notify pgrst, 'reload schema'"
+      - name: Verify a real email session through PostgREST
+        run: |
+          export SUPABASE_ANON_KEY="$(supabase status -o json | jq -er '.ANON_KEY')"
+          node tests/auth-api.mjs
+      - name: Verify display enrollment, credential scope and revocation
+        run: |
+          keys="$(supabase status -o json)"
+          export SUPABASE_ANON_KEY="$(jq -er '.ANON_KEY' <<< "$keys")"
+          export SUPABASE_SERVICE_ROLE_KEY="$(jq -er '.SERVICE_ROLE_KEY' <<< "$keys")"
+          node tests/display-api.mjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Verify private operator broadcasts and reconnect against Realtime
+        run: |
+          client_version=$(node -e "const fs=require('node:fs'); const lock=fs.readFileSync('../../native/Companion/pnpm-lock.yaml','utf8'); console.log(lock.match(/'@supabase\/supabase-js@(\d+\.\d+\.\d+)':/)[1])")
+          npm install --silent --ignore-scripts --no-package-lock --prefix "$RUNNER_TEMP/operator-client" "@supabase/supabase-js@$client_version"
+          keys="$(supabase status -o json)"
+          export SUPABASE_ANON_KEY="$(jq -er '.ANON_KEY' <<< "$keys")"
+          export SUPABASE_SERVICE_ROLE_KEY="$(jq -er '.SERVICE_ROLE_KEY' <<< "$keys")"
+          NODE_PATH="$RUNNER_TEMP/operator-client/node_modules" node tests/private-channel.mjs
+      - if: always()
+        run: supabase stop --no-backup
+
+  companion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: native/Companion
+    env:
+      CI: 1
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: native/Companion/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node --test secure-session.test.mjs operator-updates.test.mjs
+      - name: Export iOS and Android bundles
+        run: pnpm exec expo export --platform ios --platform android --max-workers 2

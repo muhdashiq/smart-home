@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Home Display Companion",
+    "slug": "home-display-companion",
+    "scheme": "homedisplaycompanion",
+    "version": "0.1.0",
+    "platforms": ["ios", "android"],
+    "ios": { "bundleIdentifier": "app.homedisplay.companion" },
+    "android": { "package": "app.homedisplay.companion" },
+    "plugins": ["expo-secure-store", "expo-web-browser"]
+  }
+}

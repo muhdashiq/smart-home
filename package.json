@@ -8,7 +8,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "node scripts/check-widget.mjs && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node test/widget-package.mjs && pnpm build && node scripts/build-worker.mjs && node test/worker.mjs && node test/browser.mjs",
+    "test": "node test/widget-package.mjs && pnpm build && node scripts/build-worker.mjs && node test/worker.mjs && node test/apple-tv-rehearsal.mjs && node test/browser.mjs",
     "deploy": "pnpm test && node scripts/deploy.mjs"
   },
   "dependencies": {

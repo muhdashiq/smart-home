@@ -1,0 +1,117 @@
+name: Build native Companion
+
+on:
+  pull_request:
+    paths:
+      - 'native/Companion/**'
+      - '.github/workflows/companion-native.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: companion-native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: native/Companion
+
+env:
+  CI: 1
+  EXPO_NO_TELEMETRY: 1
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: native/Companion/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Generate Android project
+        run: pnpm exec expo prebuild --platform android --no-install
+      - name: Build standalone debug-signed APK
+        working-directory: native/Companion/android
+        run: ./gradlew --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,x86_64 :app:assembleRelease
+      - name: Check standalone APK contains its JS bundle
+        run: |
+          python3 - <<'PYTHON'
+          from zipfile import ZipFile
+          with ZipFile("android/app/build/outputs/apk/release/app-release.apk") as apk:
+              assert apk.getinfo("assets/index.android.bundle").file_size > 0
+          PYTHON
+      - uses: actions/upload-artifact@v6
+        with:
+          name: companion-android-standalone
+          path: native/Companion/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios-simulator:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: native/Companion/pnpm-lock.yaml
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: companion-pods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/Companion/pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Generate iOS project and install native dependencies
+        run: |
+          xcodebuild -version
+          pnpm exec expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+      - name: Build unsigned simulator app with embedded JS
+        run: |
+          xcodebuild -workspace ios/HomeDisplayCompanion.xcworkspace \
+            -scheme HomeDisplayCompanion -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/companion-build" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Launch Companion on iPhone Simulator
+        run: |
+          device="$(xcrun simctl list devices available --json | jq -er '[.devices | to_entries[] | select(.key | contains(".iOS-")) | .value[] | select(.name | startswith("iPhone"))][0].udid')"
+          app="$RUNNER_TEMP/companion-build/Build/Products/Release-iphonesimulator/HomeDisplayCompanion.app"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          launch="$(xcrun simctl launch "$device" app.homedisplay.companion)"
+          echo "$launch"
+          sleep 5
+          kill -0 "${launch##*: }"
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/companion-launch.png"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/companion-simulator.zip"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: companion-ios-simulator
+          path: |
+            ${{ runner.temp }}/companion-simulator.zip
+            ${{ runner.temp }}/companion-launch.png
+          if-no-files-found: error
+          retention-days: 7

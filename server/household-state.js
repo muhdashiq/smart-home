@@ -2,7 +2,8 @@ import { packageBoards } from '../src/profile-boards.js';
 import { migrateLists } from './task-lists.js';
 import { defaultScreen, upgradeScreenLayout, validScreen } from '../src/display-settings.js';
 
-import { widgetCatalog } from '../src/widget-catalog.js';
+import { allowedSizes, widgetCatalog } from '../src/widget-catalog.js';
+import { placeWidgets } from '../src/board-layout.js';
 
 export const collections = ['people', 'events', 'tasks', 'shopping', 'trips', 'photos', 'displays'];
 export const maxBody = 2_500_000;
@@ -54,4 +55,22 @@ export function displayState(state, screenId = 'default', includePhotos = false,
       .map(({ id, title, due, personId }) => ({ id, title, due, personId })),
     photos: includePhotos || screen.views.includes('photos') || packageBoards(screen).some(view => screen.views.includes(view.id) && view.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('photos'))) ? state.photos : [],
   };
+}
+
+// Native clients use Companion’s slot geometry and manifest titles for standard boards.
+// Project only the active board; persisted layouts keep their original placement rules.
+export function withBoardGeometry(projection) {
+  const screen = projection.screen;
+  const board = screen?.customViews?.find(view => view.id === screen.views[0]);
+  if (board?.layout !== 'board') return projection;
+  const landscape = placeWidgets(board.widgets);
+  const portrait = placeWidgets(board.widgets, true);
+  if (!landscape || !portrait || !board.widgets.every(widget =>
+    Object.hasOwn(widgetCatalog, widget.type) && allowedSizes(widget).includes(widget.size))) return projection;
+
+  const slots = board.widgets.map((widget, index) => ({
+    title: widgetCatalog[widget.type].title, landscape: landscape[index], portrait: portrait[index],
+  }));
+  return { ...projection, screen: { ...screen, customViews: screen.customViews.map(view =>
+    view === board ? { ...view, slots } : view) } };
 }
