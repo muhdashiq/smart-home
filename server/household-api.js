@@ -71,7 +71,9 @@ export function householdApi() {
     if (!url.pathname.startsWith('/api/household/') && url.pathname !== '/household.json') return next();
     try {
       environment ||= openLocalHousehold().catch(error => { environment = undefined; throw error; });
-      const options = { method: req.method, headers: req.headers };
+      const headers = new Headers(req.headers);
+      headers.set('X-Home-Display-Peer', req.socket.remoteAddress || '');
+      const options = { method: req.method, headers };
       if (!['GET', 'HEAD'].includes(req.method)) Object.assign(options, { body: Readable.toWeb(req), duplex: 'half' });
       const result = await handler.fetch(new Request(url, options), await environment);
       res.statusCode = result.status;

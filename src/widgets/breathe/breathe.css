@@ -1,0 +1,4 @@
+.breathe-tile{align-items:center;justify-content:center;gap:.3em}
+.breathe-tile i{display:block;width:min(18%,5rem);aspect-ratio:1;border-radius:50%;background:var(--accent);animation-name:breathe-pulse;animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+@keyframes breathe-pulse{0%,100%{transform:scale(.55);opacity:.48}50%{transform:scale(1);opacity:1}}
+@media(prefers-reduced-motion:reduce){.breathe-tile i{animation:none}}

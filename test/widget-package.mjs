@@ -1,5 +1,6 @@
 // Exercise the documented contribution path in isolation from the shipping catalog.
 import assert from 'node:assert/strict';
+import { testV1Widgets } from './v1-widgets.mjs';
 import { spawnSync } from 'node:child_process';
 import { appendFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,27 +11,36 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { widgetCatalog as shippingCatalog } from '../src/widget-catalog.js';
 import { validFamilyTiles } from '../src/family-tiles.js';
-import { validCustomViews } from '../src/widget-catalog.js';
-import { availablePositions, placeWidgets } from '../src/board-layout.js';
-import { makeBoard, templates } from '../src/board-templates.js';
+import { newWidget as makeWidget, validCustomViews, validWidgetInstance } from '../src/widget-catalog.js';
+import { layoutChoices, mergedSlot, splitSlot } from '../src/layout-catalog.js';
+import { makeSlotBoard,suggestedFill } from '../src/slot-boards.js';
 import { widgetRenderers } from '../scripts/widget-renderers.mjs';
 
-for (const name of Object.keys(templates)) assert.ok(validCustomViews([makeBoard(name,name)]));
-const focus = makeBoard('Focus','Kitchen board');
-const [agenda, clock] = focus.widgets;
-clock.position = availablePositions(focus.widgets, clock.id).at(-1);
-assert.ok(validCustomViews([focus]));
-assert.equal(placeWidgets(focus.widgets)[1].col, clock.position.col);
-assert.equal(placeWidgets(focus.widgets)[1].row, clock.position.row);
-assert.ok(placeWidgets(focus.widgets, true));
-assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...agenda, size: 'S' }] }]));
-assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...clock, size: 'F' }, agenda] }]));
-assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...clock, settings: { mode: 'Unknown' } }] }]));
-assert.ok(!validCustomViews([{ ...focus, widgets: [{ ...clock, position: { col: -1, row: 2 } }] }]));
-
+assert.equal(layoutChoices.length,16);
+for (const [id] of layoutChoices) {
+  let board=makeSlotBoard(id);
+  assert.ok(validCustomViews([board]),id+' accepts empty slots');
+  for (const side of Object.keys(board.slots)) board=suggestedFill(board,side);
+  assert.ok(validCustomViews([board]),id+' accepts all suggested fills');
+  const side=Object.keys(board.slots)[0];
+  const first=board.slots[side][0];
+  const duplicate={...board,slots:{...board.slots,[side]:[...board.slots[side],first]}};
+  assert.ok(!validCustomViews([duplicate]),id+' rejects overlapping slots');
+}
+const pair=splitSlot({size:'W',col:1,row:1},'landscape','horizontal');
+assert.deepEqual(mergedSlot(...pair,'landscape'),{size:'W',col:1,row:1});
+function widgetBoard(widget) {
+  return { id:'view-test',name:'Test board',layout:'slots',widgets:[widget],
+    slots:{landscape:[{size:widget.size,col:1,row:1,widgetId:widget.id}]} };
+}
+const clock = makeWidget('clock');
+assert.ok(validCustomViews([widgetBoard(clock)]));
+assert.ok(!validCustomViews([{ ...widgetBoard(clock),layout:'grid' }]));
+assert.ok(!validCustomViews([widgetBoard({...clock,settings:{mode:'Unknown'}})]));
+assert.ok(!validCustomViews([widgetBoard({...clock,position:{col:-1,row:2}})]));
 const cityNames = ['London','Tokyo','Sydney','Paris','Dubai','New York'];
 for (const [size,limit] of [['S',0],['M',3],['L',3],['W',6],['F',6],['compact',3],['wide',6]]) {
-  const packaged = settings => validCustomViews([{ ...focus, widgets:[{...clock,position:undefined,size,settings}] }]);
+  const packaged = settings => validWidgetInstance({...clock,size,settings});
   assert.ok(packaged({cities:cityNames.slice(0,limit)}), size + ' should accept the limit');
   assert.ok(packaged({city:'Tokyo'}), size + ' should accept the legacy single city');
   if (limit < 6) assert.ok(!packaged({cities:cityNames.slice(0,limit+1)}), size + ' should reject extra cities');
@@ -86,7 +96,7 @@ try {
   assert.throws(() => createWidgetCatalog({ calendar: { ...manifest, hostApi: { min: 2, max: 2 } } }), /incompatible/);
   const { validScreen, defaultScreen } = await import(pathToFileURL(join(root, 'src/display-settings.js')));
   const widget = newWidget('fixturecalendar');
-  const view = { id: 'view-test', name: 'Fixture board', layout: 'grid', widgets: [widget] };
+  const view = widgetBoard(widget);
   assert.ok(validScreen({ ...defaultScreen, views: [view.id], customViews: [view] }));
 
   server = await createServer({ root, configFile: false, plugins: [widgetRenderers(widgetCatalog)],
@@ -108,14 +118,19 @@ try {
   const { sample } = await server.ssrLoadModule('/src/widget-sample.js');
   for (const [type, text] of [['calendar','Lunch together'], ['list','Fresh bread']]) {
     const instance = newWidget(type);
-    const preview = renderToStaticMarkup(createElement(WidgetView, { ...sample, view: { ...focus, widgets: [instance] } }));
+    const preview = renderToStaticMarkup(createElement(WidgetView, { ...sample, view: widgetBoard(instance) }));
     assert.match(preview, new RegExp(text));
   }
+  const scoped=suggestedFill(makeSlotBoard('per-person'),'landscape',[{id:'alex'},{id:'priya'},{id:'sam'}]);
+  assert.deepEqual(scoped.widgets.map(w=>w.personId),['alex','alex','priya','priya','sam','sam']);
+  testV1Widgets(WidgetView,sample);
+  const isolated=renderToStaticMarkup(createElement(WidgetView,{...sample,view:scoped}));
+  assert.doesNotMatch(isolated,/Lunch together|Fresh bread/);
   const calendar = newWidget('calendar');
   const breakfast = { id: 'breakfast', title: 'Breakfast', startAt: '2026-12-05T07:00:00Z' };
   const schedule = events => renderToStaticMarkup(createElement(WidgetView, {
     ...sample, board: { ...sample.board, events: [...events, ...sample.board.events] },
-    view: { ...focus, widgets: [calendar] },
+    view: widgetBoard(calendar),
   }));
   for (const ended of [breakfast, { ...breakfast, endAt: sample.now.toISOString() }]) {
     assert.doesNotMatch(schedule([ended]), /Breakfast/);

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Screen previews · Home Display</title>
+  <link rel="icon" href="/icon-192.png">
+  <link rel="stylesheet" href="./gallery.css">
+</head>
+<body>
+  <header class="masthead"><a href="./" id="home">Screen previews</a><a href="/planner/">Open Companion <span aria-hidden="true">↗</span></a></header>
+  <main>
+    <section id="index">
+      <h1>Screen previews</h1>
+      <p>Explore the TV, iPad and Companion screens with sample household data.</p>
+      <label class="search">Find a screen <input id="search" type="search" placeholder="Name or device"></label>
+      <nav id="groups" aria-label="Screens"></nav>
+      <p id="empty" hidden>No matching screens.</p>
+    </section>
+    <section id="viewer" hidden>
+      <div class="viewer-heading"><div><a href="./" id="back">← All screens</a><h1 id="title" tabindex="-1"></h1><p id="size"></p></div>
+      <div class="tools"><label>Screen <select id="chooser"></select></label><button id="zoom" type="button" aria-pressed="false">Actual size</button></div></div>
+      <p id="error" role="alert" hidden></p>
+      <div id="viewport" tabindex="0" aria-label="Artboard preview"><div id="frame"><div id="sample"></div></div></div>
+    </section>
+  </main>
+  <noscript>Enable JavaScript to explore the screen previews.</noscript>
+  <script type="module" src="./gallery.js"></script>
+</body>
+</html>

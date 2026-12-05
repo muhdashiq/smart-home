@@ -1,0 +1,23 @@
+{
+  "packageId": "home-display/guestwifi",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Guest Wi-Fi",
+  "sizes": [
+    "S",
+    "M"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [],
+  "settings": {},
+  "description": "QR code to join the network.",
+  "source": "Guest network shared with this paired display"
+}

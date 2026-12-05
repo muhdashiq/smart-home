@@ -1,0 +1,40 @@
+{
+  "packageId": "home-display/dailyfact",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Quote or fact of the day",
+  "sizes": [
+    "S",
+    "M",
+    "W"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [],
+  "settings": {
+    "mode": {
+      "type": "choice",
+      "label": "Daily entry",
+      "options": [
+        "Fact",
+        "Household quotes"
+      ],
+      "default": "Fact"
+    },
+    "quotes": {
+      "type": "text",
+      "label": "Your quotations, one per line",
+      "maxLength": 500,
+      "default": ""
+    }
+  },
+  "description": "A short quote or fact.",
+  "source": "Daily fact collection or your own quotations"
+}

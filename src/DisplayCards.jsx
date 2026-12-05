@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { describeWeather, getWeather, sampleWeather } from './weather';
+import { describeWeather, displayTemperature, getWeather, sampleWeather } from './weather';
 import { readStorage, saveStorage } from './household';
 
 import { dateLabel, format, formatTime } from './date-time';
@@ -49,48 +49,8 @@ function WeatherIcon({ type, className = '' }) {
   </span>;
 }
 
-export function ClockCard({ now, timeZone, order, clockFormat, showDate = true }) {
-  const time = formatTime(now, timeZone, true, clockFormat);
-  const period = / [AP]M$/.exec(time);
-  return <section className="panel clock-card" style={{ order }} aria-label="Clock">
-    {showDate && <p className="date-label">{format(now, timeZone, { weekday: 'long', month: 'long', day: 'numeric' })}</p>}
-    <time className="clock-time" dateTime={now.toISOString()}>
-      {period ? time.slice(0, -period[0].length) : time}
-      {period && <span>{period[0].trim()}</span>}
-    </time>
-  </section>;
-}
-
-export function EventCard({ now, timeZone, events, showSample, people, order, clockFormat }) {
-  const next = events
-    .map((event) => ({ ...event, start: new Date(event.startAt) }))
-    .filter((event) => event.title && event.start > now)
-    .sort((first, second) => first.start - second.start)[0];
-  const sample = !next && showSample;
-  const event = (next && { ...next, person: people.find((person) => person.id === next.personId)?.name || next.person }) || (sample && { title: 'School pickup', person: 'Parent', location: 'School gate' });
-  const when = next ? dateLabel(next.start, { now, timeZone, clockFormat })
-    : clockFormat === '24' ? 'Tomorrow at 16:30' : 'Tomorrow at 4:30 PM';
-  return <section className="panel event-card" style={{ order }} aria-labelledby="event-heading">
-    <div className="event-heading">
-      <span className="calendar-icon" aria-hidden="true" />
-      <h2 id="event-heading" className="eyebrow">Next family event</h2>
-      {sample && <span className="sample-tag">Sample event</span>}
-    </div>
-    <div>
-      <h3>{event ? event.title : 'Nothing scheduled'}</h3>
-      {event && <p className="event-time">{when}</p>}
-    </div>
-    {event && (event.person || event.location) && <p className="event-meta">
-      {[event.person, event.location].filter(Boolean).join('  ·  ')}
-    </p>}
-  </section>;
-}
-
-function temperature(value) {
-  return Number.isFinite(value) ? Math.round(value) + '°' : '—';
-}
-
-export function WeatherCards({ location, now, demo, widgets, clockFormat, interval = 900 }) {
+export function WeatherCards({ location, now, demo, widgets, clockFormat, interval = 900, temperatureUnit = 'C' }) {
+  const temperature = value => displayTemperature(value, temperatureUnit);
   const { forecast, status } = useForecast(location, demo, interval);
   const sample = demo || (!forecast && status === 'unavailable');
   const data = sample ? sampleWeather(now) : forecast && forecast.data;
@@ -108,7 +68,7 @@ export function WeatherCards({ location, now, demo, widgets, clockFormat, interv
       {statusLabel && !widgets.includes('forecast') && <span className="weather-status">{statusLabel}</span>}
       <div className="conditions">
         <div>
-          <div className="temperature">{current ? temperature(current.temperature) : '—'}<span>{current ? 'C' : ''}</span></div>
+          <div className="temperature">{current ? temperature(current.temperature) : '—'}<span>{current ? temperatureUnit : ''}</span></div>
           <p className="condition-label">{description}</p>
         </div>
         {current && <WeatherIcon type={icon} className="current-icon" />}

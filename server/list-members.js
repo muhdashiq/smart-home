@@ -14,6 +14,10 @@ export class ListMembers {
     return this.query('SELECT person FROM list_members WHERE key = ?', key)[0]?.person || '';
   }
 
+  remove(person) {
+    this.query('DELETE FROM list_members WHERE person = ?', person);
+  }
+
   enroll(person, key) {
     return this.query('INSERT OR IGNORE INTO list_members (person, key) VALUES (?, ?) RETURNING person', person, key).length === 1;
   }

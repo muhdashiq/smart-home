@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { widgetCatalog } from './widget-catalog';
-import { placeWidgets } from './board-layout';
+import { slotDimensions } from './layout-catalog';
 import './board-widgets.css';
 import renderers from 'virtual:widget-renderers';
 
@@ -29,7 +29,7 @@ export function WidgetTile({ widget, context, position, portrait, onExpand, expa
   for (const capability of spec.capabilities) {
     if (capability !== 'weather') board[capability] = context.board?.[capability] || [];
   }
-  const weather = spec.capabilities.includes('weather') ? { location: context.location, demo: context.demo } : {};
+  const weather = spec.capabilities.includes('weather') ? { location: context.location, demo: context.demo, temperatureUnit: context.board?.screen?.temperatureUnit } : {};
   const interaction = widget.type === 'list' ? { canCheck: context.canCheck, stale: context.stale, deviceId: context.deviceId } : {};
   const placement = position && portrait ? {
     '--col': position.col, '--row': position.row, '--cols': position.width, '--rows': position.height,
@@ -37,7 +37,7 @@ export function WidgetTile({ widget, context, position, portrait, onExpand, expa
   } : undefined;
   return <div style={placement} className={'widget-slot size-' + widget.size + ' motion-' + widget.motion + (expanded ? ' tile-expanded' : '')}>
     <WidgetBoundary key={JSON.stringify([widget, spec.version])} title={spec.title}>
-      <Component sampleTime={context.demo} screenId={context.board?.screen?.id} sampleAccount={context.sampleAccounts?.get(widget.id)} widget={widget} settings={settings} board={board} now={context.now}
+      <Component pairedDevice={widget.type === 'guestwifi' && !context.preview && !context.stale ? context.deviceId : undefined} canControl={context.touch === 'full'} sampleTime={context.demo} screenId={context.board?.screen?.id} sampleAccount={context.sampleAccounts?.get(widget.id)} widget={widget} settings={settings} board={board} now={context.now}
         timeZone={context.timeZone} clockFormat={context.clockFormat} {...weather} {...interaction} />
     </WidgetBoundary>
     {onExpand && <button type="button" className="tile-expand" aria-label={(expanded ? 'Close ' : 'Expand ') + spec.title}
@@ -53,19 +53,34 @@ export default function WidgetView({ view, ...context }) {
     const timer = setTimeout(() => setSelected(null), 30000);
     return () => clearTimeout(timer);
   }, [interactive, selected]);
-  const standard = view.layout === 'board';
-  const landscape = standard && placeWidgets(view.widgets);
-  const portrait = standard && placeWidgets(view.widgets, true);
-  return <section className={'custom-view' + (standard ? ' standard-board' : '')} aria-label={view.name}>
-    <h1>{view.name}</h1>
-    <div className={'widget-grid layout-' + view.layout}>
-      {view.widgets.map((widget, i) => {
-        const id = widget.id || i + widget.type;
-        const expanded = interactive && id === selected;
-        const tile = expanded && widgetCatalog[widget.type].sizes.includes('F') ? { ...widget, size: 'F' } : widget;
-        return <WidgetTile key={id} widget={tile} context={context} position={landscape?.[i]} portrait={portrait?.[i]}
-          expanded={expanded} onExpand={interactive ? () => setSelected(expanded ? null : id) : undefined} />;
-      })}
-    </div>
-  </section>;
+  const host = React.useRef(null);
+  const [orientation,setOrientation] = useState(context.orientation || 'landscape');
+  useEffect(()=>{
+    if (view.layout !== 'slots' || context.orientation) return;
+    const query = host.current?.ownerDocument.defaultView.matchMedia('(orientation: portrait)');
+    if (!query) return;
+    function update() { setOrientation(query.matches ? 'portrait' : 'landscape'); }
+    update();
+    query.addListener(update);
+    return ()=>query.removeListener(update);
+  },[view.layout,context.orientation]);
+  if (view.layout === 'slots') {
+    const target = context.orientation || orientation;
+    const occupied = Object.keys(view.slots).filter(key=>view.slots[key].some(slot=>slot.widgetId));
+    const side = occupied.includes(target) ? target : occupied[0] || Object.keys(view.slots)[0];
+    const slots = view.slots[side];
+    return <section ref={host} className="custom-view standard-board handoff-board" aria-label={view.name}>
+      <h1>{view.name}</h1><div className={'widget-grid layout-board authored-'+side}>
+        {slots.map(slot=>{
+          const widget = view.widgets.find(w=>w.id===slot.widgetId);
+          if (!widget) return null;
+          const [width,height] = slotDimensions(slot,side);
+          const position = {...slot,width,height};
+          const expanded = interactive && widget.id===selected;
+          return <WidgetTile key={widget.id} widget={widget} context={context} position={position} portrait={position} expanded={expanded}
+            onExpand={interactive ? ()=>setSelected(expanded ? null : widget.id) : undefined}/>;
+        })}
+      </div></section>;
+  }
+  return null;
 }

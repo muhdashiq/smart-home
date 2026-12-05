@@ -1,3 +1,4 @@
+import { PresenceMonitor } from './HouseholdPreferences';
 import { CompanionFrame, CompanionHome, tabSections } from './Companion';
 import { CompanionContent, CompanionHousehold } from './CompanionCollections';
 import { subscribeChanges } from './live-changes';
@@ -5,7 +6,7 @@ import TaskLists, { MemberAccess } from './TaskLists';
 import { dateLabel, wallTime } from './date-time';
 import useTheme from './useTheme';
 import LaunchScreen from './LaunchScreen';
-import { defaultTheme } from './themes';
+import { defaultTheme, findTheme, migrateThemeId } from './themes';
 import TodoistAccounts from './TodoistAccounts';
 import ThemePicker from './ThemePicker';
 import AppInstall from './AppInstall';
@@ -236,7 +237,13 @@ export default function Planner({ prepare = false }) {
     };
   }, [prepare]);
 
-  const [theme, setTheme] = useState(() => readStorage('home-display-planner-theme') || defaultTheme);
+  const [theme, setTheme] = useState(() => {
+    const stored = readStorage('home-display-planner-theme');
+    const migrated = migrateThemeId(stored);
+    const value = findTheme(migrated) ? migrated : defaultTheme;
+    if (stored && stored !== value) saveStorage('home-display-planner-theme', value);
+    return value;
+  });
   useTheme(theme);
   const [state, setState] = useState(null);
   const [access, setAccess] = useState('loading');
@@ -532,10 +539,10 @@ export default function Planner({ prepare = false }) {
         {section === 'tasks' && actor && <label className="check-label">
           <input type="checkbox" checked={myTasks} onChange={(event) => setMyTasks(event.target.checked)} /> My tasks
         </label>}
-        {section === 'account' ? <>{prepare && !state.member && <DeviceManager displays={state.displays} onAccessChange={clearSession} />}
+        {section === 'account' ? <>{prepare && !state.member && <DeviceManager photos={state.photos} displays={state.displays} onAccessChange={clearSession} />}
           {!prepare && <>{personControls}{memberAccess}{appearance}<a className="comp-action-link" href="/prepare/">Open Prepare</a></>}
           {!state.member && <TodoistAccounts />}</>
-          : boardSection ? <DisplayManager initialView={initialBoard} lists={state.lists} member={state.member} displays={state.displays} editing={editingDisplay}
+          : boardSection ? <DisplayManager people={state.people} initialView={initialBoard} lists={state.lists} member={state.member} displays={state.displays} editing={editingDisplay}
           setEditing={profile => { if (!profile && returnDevice.current) openDevice(returnDevice.current); else setEditingDisplay(profile); }} busy={busy} onSave={(screen) => saveRow('displays', screen)}
           onRemove={(screen) => save('displays', state.displays.filter(({ id }) => id !== screen.id))} />
           : section === 'photos' ? <Photos photos={state.photos} busy={busy} onAdd={(photo) => saveRow('photos', photo)}
@@ -650,6 +657,7 @@ export default function Planner({ prepare = false }) {
   };
   return <CompanionFrame section={section} title={title} subtitle={subtitle} authenticated={unlocked} hideHeader={detail || landing || editor} editor={editor}
     disabled={busy} select={selectSection} onScan={unlocked && !state.member && ['Home','Displays'].includes(tab) && section !== 'scan' ? () => selectSection('scan') : null}>
+    {unlocked && <PresenceMonitor member={state.member}/>}
     {sessionControls}
     {unlocked && <>
       {tab !== 'Home' && !detail && !landing && !editor && !(tab === 'Displays' && state.member) && <nav className="comp-subnav" aria-label={tab + ' sections'}>
@@ -660,12 +668,12 @@ export default function Planner({ prepare = false }) {
         openProfile={openProfile} onAccessChange={clearSession} add={addContent} />
         : section === 'content' ? <CompanionContent state={state} busy={busy} save={save} create={addContent}
           openList={id => { selectSection('tasks'); setListId(id); }} select={(key, scope) => { selectSection(key); if (scope) setCalendarScope(scope); }}/>
-        : section === 'household' ? <CompanionHousehold state={state} select={selectSection} addPerson={() => addContent('people')}/>
+        : section === 'household' ? <CompanionHousehold onSave={profile => saveRow('displays', profile)} onEdit={openProfile} state={state} select={selectSection} addPerson={() => addContent('people')}/>
         : !boardSection && ['displays','scan'].includes(section) ? state.member ? <p>Use a household operator code to manage devices.</p>
-          : <div className="comp-devices"><DeviceManager key={section} initialId={deviceId} onOpenDevice={openDevice} onScan={() => selectSection('scan')} startOpen={section === 'scan'}
+          : <div className="comp-devices"><DeviceManager photos={state.photos} key={section} initialId={deviceId} onOpenDevice={openDevice} onScan={() => selectSection('scan')} startOpen={section === 'scan'}
             displays={state.displays} onSaveProfile={profile => saveRow('displays', profile)} onEditProfile={openProfile} onPaired={() => { selectSection('displays'); load(); }} onAccessChange={clearSession}/></div>
         : records}
     </>}
-    {!unlocked && <div className="comp-entry-options"><AppInstall name="Companion" />{appearance}<a href="/">Open the display app</a></div>}
+    {!unlocked && <div className="comp-entry-options"><AppInstall name="Companion" />{appearance}<a href="/">Open the display app</a><a href="/screens/">Explore sample screens</a></div>}
   </CompanionFrame>;
 }

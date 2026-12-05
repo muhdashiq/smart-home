@@ -2,27 +2,36 @@
 
 ## Edit a paired board
 
-Open **Displays**, choose a device, then tap its board. Tap a tile to change its size or style, drag to reposition it, or choose a position in its settings when available. For World clock, open **Widget settings** to change cities, time format, seconds, icons and accent. Tap **Save** in the clock sheet and **Done** in the board editor to publish. **Cancel** discards the board draft.
+Open **Displays**, choose a device, then tap its board. On a slot board, choose a block to edit its widget. On Family hub, tap a tile to change its size or style, drag to reposition it, or choose a position in its settings when available. For World clock, open **Widget settings** to change cities, time format, seconds, icons and accent. Tap **Save** in the clock sheet and **Done** in the board editor to publish. **Cancel** discards the board draft.
 
 ## Build a board
 
-Open **Companion → Displays → Board layouts** and choose **Edit display** on a profile. A profile holds the boards and settings used by its assigned displays. Choose a **Board template** and select **Add board**. Focus starts with an agenda, clock and list. Month planner combines month, list, clock and date widgets. Family hub is the built-in responsive board. Ambient fills the display with a clock. Blank starts with an empty grid.
+Open **Companion → Displays → Board layouts** and choose **Edit display** on a profile. A profile holds the boards and settings used by its assigned displays. Family hub is available on every profile. Open **Choose layouts** to add a board to its rotation.
 
-Choose **Add widget**, select a package, inspect its sample, and choose a supported size and settings. Add the widget to the board. Select a tile in the board map to edit it. **Landscape position** offers the positions where the widget fits. Automatic placement fills available cells in reading order. **Move widget earlier** and **Move widget later** also control how widgets reflow in portrait.
+**Choose layouts** opens ten landscape and six portrait starting layouts. Select several to add them to the rotation together. Landscape layouts include an editable portrait adaptation. Select a block, choose a compatible widget or use **Suggested fill**. Suggested fill fills empty blocks and initializes an empty companion orientation. **Build custom layout** starts a blank canvas in the chosen orientation. In **Layout builder** place blocks on free cells, remove them, or split and merge adjacent empty blocks with matching dimensions. **Undo** restores the previous arrangement. The display uses its populated orientation when available.
+
+The widget library includes Discover, Categories, Collections, Installed and Updates. Select a size or search for a name, use, or source. Categories include the handoff catalog and its planned packages. **Install in this profile** records the available version. Used widgets appear under Installed, and a placed package remains available until its placements are removed. In the board editor, library changes take effect with **Save display**. For direct access, open **Household → Widget library**, select a board profile and choose **Browse widgets**. Installs in this screen save immediately. **Choose a board** lists compatible destinations, including empty named blocks.
+
+Select an empty block and open **Choose widget**. The library offers packages that fit that block. Select a filled block to replace its widget or change its settings. For To-do, **Task account** selects the feed for that instance. Switch between **landscape** and **portrait** to edit each composition.
 
 **Preview draft** renders sample data at the selected target size. Return to the editor to change a widget or its placement. **Cancel** discards edits. **Save display** updates the profile. The boards checked in **Boards in rotation** appear on the display in the listed order.
 
-The standard grid uses 12 columns and 6 rows in landscape, and 6 columns and 10 rows in portrait. In landscape the standard widget sizes are S (2 × 2), M (4 × 2), L (4 × 4), W (8 × 2), XL (8 × 4) and F (12 × 6). The editor checks capacity in both orientations. A profile supports up to 12 custom boards, each with up to 12 instances. Flexible grid and Stack support the earlier layouts and compact, wide and full sizes.
+The standard grid uses 12 columns and 6 rows in landscape, and 6 columns and 10 rows in portrait. In landscape the standard widget sizes are S (2 × 2), M (4 × 2), L (4 × 4), W (8 × 2), XL (8 × 4) and F (12 × 6). The editor checks capacity in both orientations. A profile supports up to 12 custom boards. A named or custom slot layout holds up to 18 landscape and 15 portrait blocks.
 
 | Widget | Content and settings | Supported sizes |
 | --- | --- | --- |
 | Clock | Digital, analog, word or flip face. Choose a style, time format, additional city, seconds and date. | S, M, L, W, F, compact, wide |
 | Calendar | Date, week, month or schedule from shared household events, with a 1–14 day agenda window. | Date S/M, week and month L/XL/F, schedule M/L/W/XL/F |
 | List | Open display-enabled tasks from all shared lists or one selected list. Choose sorting, assignee labels and checklist style. | S, M, L, W, XL, F |
-| Current weather | City, conditions, temperature, feels-like temperature and daily range, refreshed every 15, 30 or 60 minutes. | Compact, wide |
-| Weather forecast | Next four forecast hours and three upcoming daily ranges. | Wide, full |
-| To-do | Incomplete household tasks due today or earlier, or active tasks from a connected Todoist account. | Wide, compact |
-| Photos | Household photo and caption. Advance every 10, 30 or 60 seconds. | Wide, full, compact |
+| Current weather | City, conditions, temperature, feels-like temperature and daily range, refreshed every 15, 30 or 60 minutes. | S–F, compact, wide |
+| Weather forecast | Next four forecast hours and three upcoming daily ranges. | M, L, W, XL, F, wide, full |
+| To-do | Incomplete household tasks due today or earlier, or active tasks from a connected Todoist account. | S–F, wide, compact |
+| Photos | Household photo and caption. Advance every 10, 30 or 60 seconds. | S–F, wide, full, compact |
+| Groceries | Open grocery items shared to this display. | S–F |
+| Timers | Configurable timer with start and reset on touch-enabled displays. | S, M, XL, F |
+| Note board | A short message authored in the board editor. | S, M, W, L |
+
+The catalog describes 64 widgets. All 22 v1 entries can be placed on a board. World clock uses the Clock package with a city selection. Guest Wi-Fi uses the guest network configured by the operator for that paired display. Prayer times use a local timetable entered in widget settings. Festival countdowns support a manually supplied date for local observances.
 
 The host applies the selected entry transition on mount. Photos also transition when the displayed photo changes. Reduced-motion preferences disable these effects. Household sync and device revocation keep their existing cadence independently of widget presentation. Weather uses the existing city cache and shows sample or stale status when appropriate. A display with multiple weather instances may make duplicate network requests.
 
@@ -64,7 +73,7 @@ pnpm widget:check src/widgets/agenda/manifest.json
 pnpm dev
 ```
 
-Run `pnpm test` before submitting the package. The suite adds a temporary sixth widget through this registration path and exercises discovery, configuration validation, sample rendering and playback. The release build checks registered package identities, host compatibility and renderer imports.
+Run `pnpm test` before submitting the package. The suite adds a temporary widget through this registration path and exercises discovery, configuration validation, sample rendering and playback. The release build checks registered package identities, host compatibility and renderer imports.
 
 ## Development plan
 
@@ -72,7 +81,7 @@ Each milestone below has a release decision. Start the connection and publisher 
 
 | Milestone | Implementation and dependencies | Acceptance evidence |
 | --- | --- | --- |
-| 1. Validate screen composition | Exercise this release with a household editor. Create two screens, reuse a widget in different views, reorder rotation, and edit a profile while its display is open. Measure readability at actual viewing distance. | Reload preserves each screen independently. A paired TV receives the new configuration. A pre-platform profile still renders correctly. Record any clipping by device and size. |
+| 1. Validate screen composition | Exercise this release with a household editor. Create two screens, reuse a widget in different views, reorder rotation, and edit a profile while its display is open. Measure readability at actual viewing distance. | Reload preserves each screen independently. A paired TV receives the new configuration. A migrated profile shows its surviving Handoff boards or Family hub. Record any clipping by device and size. |
 | 2. Stabilize the widget contract | Give each instance a stable ID and each package a publisher-qualified ID, version, supported host API range, configuration schema, data capabilities, sizes and transitions. Provide a local preview fixture and manifest validator that contributors can run without household data. | A contributor can build and preview a sample widget in every declared size. The host rejects incompatible versions, preserves old settings during upgrade, and contains renderer errors within one tile. |
 | 3. Add household-owned connections | Start with one read-only task provider. Add **Connections → Connect account** in Planner, provider consent, a named connection and an instance-level connection picker. Store encrypted credentials server-side. Bind callbacks to the initiating session and household. Send only normalized display fields to the client. Support reconnect, rotate and disconnect. | Two widgets can select different accounts. Disconnecting one stops its refreshes and removes its private cached data on next sync. Expiry prompts the editor to reconnect. Test wrong-household access, provider denial and simultaneous token refresh. |
 | 4. Schedule data independently of playback | Introduce a shared fetch coordinator keyed by provider, connection and settings. Persist next-due and last-success times. Add fixed intervals first, then time-zone-aware schedules if needed. Deduplicate concurrent requests, respect provider retry hints, back off on failures and expose freshness per widget. | Two screens sharing a connection reuse eligible results. Updates continue while views are hidden. With the network disconnected, displays show the last allowed snapshot and its age. Restarting during a refresh yields one consistent result. |
@@ -80,10 +89,6 @@ Each milestone below has a release decision. Start the connection and publisher 
 | 6. Pilot and release | Enable the catalog for a pilot household and one paired screen. Track refresh latency, failure count, last success and installed version without storing private payloads in logs. Expand after device and credential-lifecycle reviews pass. | Roll back the pilot to a known-good version, restore its saved layout, and verify offline recovery on the target TV and iPad. |
 
 ## Composition review results, 5 December 2026
-
-The production build passed an automated Chrome walkthrough with a synthetic household. Planner saved a second, stacked clock profile while a paired dashboard was open. Changing the paired profile to rotate between a bedside clock and a five-widget view reached that dashboard without reloading the page. Both profiles retained their layouts after reload, and the original default profile rendered its four Today cards.
-
-The walkthrough exposed horizontal clipping in the compact current-weather widget at 768 px. After adjusting the icon and wrapping, the five starter cards passed the horizontal overflow check at 390, 768 and 1920 px with sample weather and empty task and photo states. Planner now labels view rotation, widget refresh and photo changes separately.
 
 The remaining composition acceptance work is a household editor walkthrough and a viewing-distance check on the physical iPad and Samsung TV with representative tasks and photos. The automated scenario is in `test/browser.mjs` and runs with `pnpm test`.
 

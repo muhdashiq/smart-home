@@ -1,9 +1,9 @@
 import { citiesFitSize } from './widgets/clock/capacity.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { boardFits, dimensions, placeWidgets } from './board-layout';
+import { dimensions } from './board-layout';
 import { familyFits, familyPlacement, familyTilesFor, tileDefinition } from './family-tiles';
-import { upgradeDisplayInstances, widgetCatalog } from './widget-catalog';
+import { widgetCatalog } from './widget-catalog';
 import WidgetLibrary from './WidgetLibrary';
 import WidgetOptions from './widget-options';
 import ClockSettings from './ClockSettings';
@@ -25,13 +25,12 @@ function useDialog(onBack) {
   return { ref, onCancel: event => { event.preventDefault(); onBack(); } };
 }
 
-export default function SpatialEditor({ profile, boardId, assigned = [], lists = [], onCancel, onDone, busy }) {
-  const family = boardId === 'family';
-  const [original] = useState(() => upgradeDisplayInstances(profile));
-  const view = original.customViews?.find(board => board.id === boardId);
-  const title = family ? 'Family hub' : view.name;
-  const [tiles, setTiles] = useState(() => family ? familyTilesFor(original) : view.widgets);
-  const [selection, select] = useState(() => family && tiles.some(tile => tile.id === 'groceries') ? 'groceries' : tiles[0]?.id);
+export default function SpatialEditor({ profile, assigned = [], lists = [], onCancel, onDone, busy }) {
+  const [original] = useState(profile);
+  const title = 'Family hub';
+  const [widgetLibrary,setWidgetLibrary] = useState(original.widgetLibrary);
+  const [tiles, setTiles] = useState(() => familyTilesFor(original));
+  const [selection, select] = useState(() => tiles.some(tile => tile.id === 'groceries') ? 'groceries' : tiles[0]?.id);
   const [page, setPage] = useState('board');
   const [message, setMessage] = useState('');
   const [undo, setUndo] = useState(null);
@@ -39,8 +38,8 @@ export default function SpatialEditor({ profile, boardId, assigned = [], lists =
   const drag = useRef(null);
   const picked = tiles.find(tile => tile.id === selection);
   const spec = picked && tileDefinition(picked);
-  const fit = family ? familyFits : boardFits;
-  const layout = (family ? familyPlacement : placeWidgets)(tiles);
+  const fit = familyFits;
+  const layout = familyPlacement(tiles);
   const modal = useDialog(back);
 
   function back() {
@@ -68,11 +67,9 @@ export default function SpatialEditor({ profile, boardId, assigned = [], lists =
     update(picked.native ? {...picked,style:value} : {...picked,settings:{...picked.settings,style:value}});
   }
   async function save() {
-    if (tiles === (family ? familyTilesFor(original) : view.widgets)) { onCancel(); return; }
-    const next = family ? { ...original, familyTiles: tiles } : {
-      ...original, customViews: original.customViews.map(board => board.id === boardId ? { ...board, widgets:tiles } : board),
-    };
-    if (await onDone(next) === false) setMessage('Could not save this board. Your draft is still open.');
+    if (widgetLibrary === original.widgetLibrary && tiles === (familyTilesFor(original))) { onCancel(); return; }
+    const next = { ...original, familyTiles: tiles };
+    if (await onDone({...next,widgetLibrary}) === false) setMessage('Could not save this board. Your draft is still open.');
   }
   function drop(event,tile) {
     const start = drag.current;
@@ -97,7 +94,7 @@ export default function SpatialEditor({ profile, boardId, assigned = [], lists =
   const preset = picked?.native && picked.id === 'world' && !picked.settings
     ? { cities:['New York','Dubai','Tokyo'], format:'24-hour' } : picked?.settings;
   return createPortal(<dialog {...modal} tabIndex={-1} className={'spatial-editor spatial-' + page} aria-label={'Edit ' + title}>
-    {page === 'picker' ? <WidgetLibrary viewName={title} onBack={back} onAdd={add} lists={lists}
+    {page === 'picker' ? <WidgetLibrary viewName={title} onBack={back} onAdd={add} lists={lists} profile={{...original,widgetLibrary}} onLibraryChange={setWidgetLibrary}
       fits={tile => tiles.length < 12 && fit([...tiles,tile])} /> :
     page === 'clock' ? <ClockSettings widget={{...picked,settings:preset}} timeZone={profile.timeZone || undefined}
       clockFormat={profile.clockFormat} onBack={back} onChange={next => { update({...picked,settings:next.settings}); setPage('board'); }}/> :

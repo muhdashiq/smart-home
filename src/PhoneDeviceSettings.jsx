@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { defaultSleep, rotationOptions, validSleep } from './display-settings';
 import { findTheme } from './themes';
+import ThemePicker from './ThemePicker';
 import { Icon } from './Companion';
 import './phone-device.css';
 
-export default function PhoneDeviceSettings({device, profile, busy, message, onBack, onChange, onRemove, onEditProfile, children}) {
+export default function PhoneDeviceSettings({device, profile, busy, message, onBack, onChange, onRemove, onEditProfile, openPanel, children}) {
   const [edit, setEdit] = useState('');
   const [value, setValue] = useState('');
   const [sleep, setSleep] = useState({...defaultSleep, ...profile.sleep});
@@ -42,6 +43,7 @@ export default function PhoneDeviceSettings({device, profile, busy, message, onB
       <div>{themes.map(id => {const t=findTheme(id);return t && <button key={id} disabled={locked} aria-pressed={profile.theme === id} onClick={() => save({theme:id})}>
         <i style={{background:t.canvas}}><b style={{background:t.surface}}/></i><span>{t.name}</span></button>;})}</div>
     </div>
+    <ThemePicker label="Choose display theme" value={profile.theme} onChange={theme => save({theme})}/>
     <div className="setting-card">
       <label className="screen-brightness"><span>Brightness <small>{brightness}%</small></span>
         <input type="range" min="10" max="100" step="5" value={brightness} onChange={e => setBrightness(Number(e.target.value))}/>
@@ -59,6 +61,16 @@ export default function PhoneDeviceSettings({device, profile, busy, message, onB
       <label className="setting-line">Touch input<select disabled={locked} value={profile.touch || 'full'} onChange={e => save({touch:e.target.value})}>
         <option value="full">Full</option><option value="view">View only</option><option value="off">Off</option></select></label>
     </div>
+    <div className="setting-card">
+      <label className="setting-line">Kids mode<input type="checkbox" role="switch" disabled={locked} checked={Boolean(profile.kidsMode)} onChange={e=>save({kidsMode:e.target.checked})}/></label>
+      <label className="setting-line">Large text<input type="checkbox" role="switch" disabled={locked} checked={Boolean(profile.large)} onChange={e=>save({large:e.target.checked})}/></label>
+      {openPanel && <nav className="fleet-links">{[['schedule','Schedule'],['copy','Copy settings'],['health','Display health']].map(([key,label]) =>
+        <button key={key} onClick={()=>openPanel(key)}>{label}</button>)}</nav>}
+    </div>
+    <details className="device-more"><summary>Where these settings come from</summary>
+      {Object.entries({theme:'Theme',brightness:'Brightness',sleep:'Night mode',seconds:'Board rotation',burnIn:'Burn-in protection',large:'Text size',touch:'Touch input',kidsMode:'Kids mode',schedule:'Schedule'}).map(([key,label]) =>
+        <div key={key} className="setting-line"><span>{label}<small>{device.appearanceSources?.[key] || 'Board profile'}</small></span>
+          {Object.hasOwn(device.overrides || {},key) && <button disabled={locked} aria-label={'Reset '+label} onClick={()=>save({[key]:null})}>Reset</button>}</div>)}</details>
     <button className="remove-screen" disabled={locked} onClick={() => onRemove(device)}>Remove display</button>
     <details className="device-more"><summary>More controls</summary><p>This display uses the {profile.name} board layout.</p>
       {onEditProfile && <button onClick={() => onEditProfile(profile)}>Edit display profile</button>}{children}</details>

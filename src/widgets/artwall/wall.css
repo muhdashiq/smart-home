@@ -1,0 +1,5 @@
+.artwall-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1;min-height:0;gap:.5em}
+.artwall-grid figure{margin:0;min-height:0;display:flex;flex-direction:column}
+.artwall-grid figure:only-child{grid-column:1/-1}
+.artwall-grid img{display:block;width:100%;min-height:0;flex:1;object-fit:contain}
+.artwall-grid figcaption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8em}

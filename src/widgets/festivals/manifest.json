@@ -1,0 +1,45 @@
+{
+  "packageId": "home-display/festivals",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Festival countdowns",
+  "sizes": [
+    "S",
+    "M",
+    "F"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [
+    "events"
+  ],
+  "settings": {
+    "festival": {
+      "type": "choice",
+      "label": "Festival",
+      "options": [
+        "Christmas",
+        "Diwali",
+        "Eid al-Fitr",
+        "Eid al-Adha",
+        "Lunar New Year"
+      ],
+      "default": "Christmas"
+    },
+    "date": {
+      "type": "text",
+      "label": "Local festival date (YYYY-MM-DD)",
+      "maxLength": 10,
+      "default": ""
+    }
+  },
+  "description": "Diwali, Eid, Christmas, Lunar New Year.",
+  "source": "Board date or shared festival calendar"
+}

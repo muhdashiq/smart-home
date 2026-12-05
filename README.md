@@ -63,9 +63,13 @@ For iPad use over a local HTTP connection, enter the pairing code if the browser
 ## Use Companion
 
 - **Home** shows your household summary and quick actions. **Add to list** and **Add event** open the corresponding editor. Operators can send a timed night-mode command to a paired display.
-- **Displays** contains board layouts and devices. Choose **Board layouts → Edit display** to manage board rotation, widgets, brightness in sleep mode, touch input, city and time zone. A layout can be assigned to several devices. Open **Displays**, select a paired screen, and tap its board under **Boards**. Tap a tile to change its size, style or settings. Drag it to move it, or use **Widget settings → Landscape position**. **Done** saves to the assigned board and **Cancel** discards the draft. The gear opens brightness, rotation, theme, night mode and input settings specific to that device.
+- **Displays** contains board layouts and devices. Choose **Board layouts → Edit display** to manage board rotation, widgets, brightness in sleep mode, touch input, city and time zone. A layout can be assigned to several devices. Open **Displays**, select a paired screen, and tap its board under **Boards**. On Family hub, tap a tile to edit it, drag to move it, or choose a position in settings. On a slot board, select a block to fill, replace or configure its widget. **Done** saves the assigned board and **Cancel** discards the draft. The gear opens brightness, rotation, theme, night mode and input settings specific to that device.
 - **Content** contains the calendar, task lists, shopping, trips and photos. Private events and lists belong to the signed-in member. Share an event or task to make it eligible to appear on a board. **Prepare** provides the existing focused task and shopping workflow.
 - **Household** contains people and account settings. Use the household operator code to manage devices and enroll members. Members use their own codes for private content and can edit boards inside existing profiles.
+
+From a paired display, open **Remote control** to switch boards, set brightness, start a scene, or send a note, timer or household photo. Device settings include schedule, health, settings copy and guest Wi-Fi. An operator can configure guest network details for a single paired display under **More controls**.
+
+**Who’s home** in Household lets each member share Home or Away, pause for two hours, or stop sharing. A status expires after 12 hours. Network and near-home checks can update while Companion is open. The screen previews at `/screens/` cover the 47 handoff artboards using sample data.
 
 **Family hub** shows a local clock, world clocks, weather and date above a two-day schedule and groceries. Select **Show on shared screens** when adding a shopping item in Companion. Portrait screens show a month calendar, an analog Tokyo clock, a grocery count and shared chores. Open [the sample household](https://home.ashiq.app/?demo=1) for a populated preview. Rotate your phone to switch layouts. The display can rotate through boards, or you can change boards with the arrow keys or a swipe. The iPad Full touch setting enables list checks with a five-second undo. View only allows navigation and expansion. Off ignores touch gestures. Scheduled night mode shows a dim clock. Keep screen awake requests browser wake lock where supported.
 
@@ -73,13 +77,13 @@ The hosted Worker sends change notifications over WebSocket. The local server us
 
 ## Local household storage
 
-This redesign resets previous board selections and themes to Family hub and Daylight. Existing TVs retain their pairing. After upgrading authentication, sign in to Companion once more. Existing hosted display credentials continue to work. Local screens pair on first use.
+On upgrade the service deletes pre-Handoff 2 board definitions, including household-created boards. Surviving Handoff boards keep their rotation order. An empty rotation opens Family hub. Household records, display profiles and paired devices are preserved.
 
 The server creates its operator code in `.home-display/planner-code.txt`. It imports an existing `.home-display/household-data.json` once into `.home-display/platform.sqlite`. Further edits go to SQLite. Member codes and existing provider credentials use their original local databases. Back up the entire `.home-display/` directory while the server is stopped. When using a trusted reverse proxy that terminates TLS, set `HOME_DISPLAY_ORIGIN` to the public HTTPS origin so sign-in and pairing validate that origin. Use `HOME_DISPLAY_DATA_DIR` to select a different folder for isolated testing.
 
 ## Appearance
 
-Companion and each display have independent appearance settings. Daylight, Midnight and Garden supply colors to the board and its widgets. Auto uses the display location and approximate solar elevation. Older saved palettes remain selectable. The saved layout supplies the default theme. Open the gear on a paired device to override that theme for one screen.
+Companion and each display have independent appearance settings. Choose among the twelve Handoff palettes, select Auto for day and night, or customize the accent and background. Retired light and dark selections migrate to Daylight and Midnight respectively. Operators can set household defaults and room presets in **Household → Household settings**. Device settings show where each value comes from and let you reset an override.
 
 ## Releases
 
@@ -91,6 +95,6 @@ The workflow reads `CLOUDFLARE_ACCOUNT_ID` from a GitHub Actions repository vari
 
 ### Custom views and widgets
 
-In **Companion → Displays → Board layouts**, edit a profile and select **Add board**. Open **Add widget**, search by name or purpose, inspect the sample and add it to your view. Expand a widget row to change its size, source or timing. **Preview draft** shows sample content at your chosen screen size and identifies the first widget that extends below it. Save the profile to update assigned displays. See the [widget platform guide](docs/widget-platform.md) for contribution and connection setup.
+In **Companion → Displays → Board layouts**, edit a profile and select **Choose layouts**. Start with a named layout or choose **Build custom layout**. Select an empty block to choose a compatible widget, or use **Suggested fill**. **Household → Widget library** also lets you install and place widgets directly. **Preview draft** shows sample content at your chosen screen size and identifies the first widget that extends below it. Save the profile to update assigned displays. See the [widget platform guide](docs/widget-platform.md) for contribution and connection setup.
 
 Connect Todoist accounts in **Companion → Household → Our home → Account**, then choose **Task account** independently on each to-do widget. See [Todoist setup and account selection](docs/widget-platform.md#connecting-todoist-to-a-to-do-widget) for the OAuth callback and required server secrets.

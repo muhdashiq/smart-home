@@ -3,8 +3,6 @@ import { createPortal } from 'react-dom';
 import WidgetView, { WidgetTile } from './WidgetView';
 import FamilyHub from './FamilyHub';
 import { showcaseBoard, showcaseNow, showcaseLocation } from './showcase';
-import TodayBoard from './TodayBoard';
-import { DueBoard, PhotoFrame } from './DisplayExtras';
 import { widgetCatalog } from './widget-catalog';
 import { sample } from './widget-sample';
 import { defaultTheme, findTheme, themeStyle } from './themes';
@@ -23,8 +21,8 @@ export function SampleTile({ type, instance }) {
   return <div className="library-sample"><WidgetTile widget={widget} context={sample} /></div>;
 }
 
-function SampleDisplay({ draft, view, accounts }) {
-  const context = { ...sample, clockFormat: draft.clockFormat || '12', timeZone: draft.timeZone || sample.timeZone };
+function SampleDisplay({ draft, view, accounts, orientation }) {
+  const context = { ...sample, orientation, clockFormat: draft.clockFormat || '12', timeZone: draft.timeZone || sample.timeZone };
   // The editor accepts a partially typed time zone until Save validates the profile.
   try { new Intl.DateTimeFormat('en', { timeZone: context.timeZone }); }
   catch { context.timeZone = sample.timeZone; }
@@ -42,17 +40,10 @@ function SampleDisplay({ draft, view, accounts }) {
     });
     return sampleWidget;
   }) } : null;
-  const showWeather = sampleView
-    ? sampleView.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('weather'))
-    : view === 'today' && draft.widgets.some(type => type === 'current' || type === 'forecast');
   return <main className={'dashboard clean-display' + (view === 'family' ? ' hub-display' : '') + (draft.large ? ' large-display' : '')}>
     <div className="display-controls" aria-hidden="true"><button type="button" tabIndex={-1} disabled>Full screen</button></div>
     {sampleView && <WidgetView view={sampleView} {...context} />}
     {view === 'family' && <FamilyHub board={{ ...showcaseBoard, showcase: false, screen: draft }} now={showcaseNow} location={showcaseLocation} timeZone={context.timeZone} clockFormat={context.clockFormat} demo />}
-    {view === 'today' && <TodayBoard settings={draft} config={{ showSampleEvent: true }} {...context} />}
-    {view === 'tasks' && <DueBoard {...context} />}
-    {view === 'photos' && <PhotoFrame photo={sample.board.photos[0]} />}
-    {showWeather && <footer className="footer"><span /><span>Weather by Open-Meteo</span></footer>}
   </main>;
 }
 
@@ -98,11 +89,10 @@ export default function DraftPreview({ draft, view, accounts = [], onBack, onEdi
     const theme = findTheme(draft.theme) || findTheme(defaultTheme);
     frame.documentElement.style.colorScheme = theme.mode;
     for (const [key, value] of Object.entries(themeStyle(theme))) frame.documentElement.style.setProperty(key, value);
-    const tiles = Array.from(frame.querySelectorAll('.widget-slot, .board > .panel, main > .due-board, main > .photo-frame'));
+    const tiles = Array.from(frame.querySelectorAll('.widget-slot, .family-hub .panel'));
     function measure() {
       const viewport = frame.defaultView.innerHeight;
       const scrollTop = frame.defaultView.scrollY;
-      // Today can order cards with CSS independently of their DOM order.
       const overflowing = tiles.map((tile, index) => ({ index, rect: tile.getBoundingClientRect() }))
         .filter(({ rect }) => rect.bottom + scrollTop > viewport + 1)
         .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
@@ -139,7 +129,7 @@ export default function DraftPreview({ draft, view, accounts = [], onBack, onEdi
     <div className="preview-stage" ref={stage} style={{ height: height * scale }}>
       <iframe title="Draft display preview" srcDoc="<!doctype html><html lang='en'><head><title>Draft display preview</title></head><body></body></html>"
         onLoad={prepareFrame} width={width} height={height} style={{ transform: 'scale(' + scale + ')' }} />
-      {frame && createPortal(<SampleDisplay draft={draft} view={view} accounts={accounts} />, frame.body)}
+      {frame && createPortal(<SampleDisplay draft={draft} view={view} accounts={accounts} orientation={width>height ? 'landscape' : 'portrait'} />, frame.body)}
     </div>
     <div role="status" className="preview-fit">
       {!fit ? 'Preparing sample…' : fit.fits ? 'The sample fits on this screen.' : fit.title + ' extends below this screen.'}

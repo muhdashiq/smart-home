@@ -1,0 +1,33 @@
+{
+  "packageId": "home-display/birthdays",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Birthdays",
+  "sizes": [
+    "S",
+    "M",
+    "L"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [
+    "events"
+  ],
+  "settings": {
+    "birthdays": {
+      "type": "text",
+      "label": "Birthdays, one per line (MM-DD Name)",
+      "maxLength": 500,
+      "default": ""
+    }
+  },
+  "description": "Upcoming birthdays.",
+  "source": "Board settings and shared birthday events"
+}

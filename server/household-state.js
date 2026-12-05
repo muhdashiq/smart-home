@@ -1,6 +1,8 @@
+import { migrateThemeSettings } from '../src/themes.js';
+import { findTheme } from '../src/themes.js';
 import { packageBoards } from '../src/profile-boards.js';
 import { migrateLists } from './task-lists.js';
-import { defaultScreen, upgradeScreenLayout, validScreen } from '../src/display-settings.js';
+import { defaultScreen, sharedDisplayPhoto, upgradeScreenLayout, validScreen } from '../src/display-settings.js';
 
 import { widgetCatalog } from '../src/widget-catalog.js';
 
@@ -14,7 +16,7 @@ function validCollection(rows) {
 
 export function normalizeState(state) {
   state = migrateLists(state);
-  const displays = (Array.isArray(state.displays) ? state.displays : []).map(upgradeScreenLayout);
+  const displays = (Array.isArray(state.displays) ? state.displays : []).map(screen => migrateThemeSettings(upgradeScreenLayout(screen)));
   return displays.some((screen) => screen.id === defaultScreen.id)
     ? { ...state, displays }
     : { ...state, displays: [defaultScreen, ...displays] };
@@ -52,6 +54,6 @@ export function displayState(state, screenId = 'default', includePhotos = false,
     completedSharedItems: sharedItems.filter(item => Date.parse(item.completedAt) >= Date.now() - 8 * 86400000),
     tasks: state.tasks.filter((task) => (!task.listId || family.has(task.listId)) && task.showOnDisplay && task.due && !task.completedAt)
       .map(({ id, title, due, personId }) => ({ id, title, due, personId })),
-    photos: includePhotos || screen.views.includes('photos') || packageBoards(screen).some(view => screen.views.includes(view.id) && view.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('photos'))) ? state.photos : [],
+    photos: includePhotos || findTheme(appearance.theme || screen.theme)?.style === 'photo' || packageBoards(screen).some(view => screen.views.includes(view.id) && view.widgets.some(widget => widgetCatalog[widget.type]?.capabilities.includes('photos'))) ? state.photos.filter(sharedDisplayPhoto) : [],
   };
 }

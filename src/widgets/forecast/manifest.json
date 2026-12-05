@@ -8,7 +8,12 @@
   "title": "Weather forecast",
   "sizes": [
     "wide",
-    "full"
+    "full",
+    "M",
+    "W",
+    "L",
+    "XL",
+    "F"
   ],
   "intervals": [
     900,

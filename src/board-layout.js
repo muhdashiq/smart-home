@@ -39,21 +39,6 @@ export function placeWidgets(widgets, portrait = false) {
   return result;
 }
 
-export function boardFits(widgets) {
-  return Boolean(placeWidgets(widgets) && placeWidgets(widgets, true));
-}
-
-export function availablePositions(widgets, id) {
-  const positions = [];
-  for (let row = 1; row <= 6; row++) {
-    for (let col = 1; col <= 12; col++) {
-      const position = { col, row };
-      if (boardFits(widgets.map(widget => widget.id === id ? { ...widget, position } : widget))) positions.push(position);
-    }
-  }
-  return positions;
-}
-
 export function sizeName(size) {
   return dimensions[size] && size.length <= 2 ? size + ' · ' + dimensions[size].join(' × ') : size;
 }

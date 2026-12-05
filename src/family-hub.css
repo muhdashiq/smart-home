@@ -182,3 +182,5 @@
   .hub-list .hub-items { display:block; }
   .hub-expanded { min-height:90vh; }
 }
+
+.dashboard.clean-display[data-personalized] { background: var(--board-background, var(--canvas)); }

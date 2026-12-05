@@ -1,0 +1,39 @@
+{
+  "packageId": "home-display/countdown",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Countdown",
+  "sizes": [
+    "S",
+    "M",
+    "W"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [
+    "events"
+  ],
+  "settings": {
+    "title": {
+      "type": "text",
+      "label": "Countdown title",
+      "maxLength": 60,
+      "default": ""
+    },
+    "date": {
+      "type": "text",
+      "label": "Target date (YYYY-MM-DD)",
+      "maxLength": 10,
+      "default": ""
+    }
+  },
+  "description": "Days until holidays and trips.",
+  "source": "Board date or next shared event"
+}

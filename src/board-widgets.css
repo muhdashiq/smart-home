@@ -53,3 +53,44 @@
 .list-widget .hub-items { display: block; }
 .list-widget .hub-undo { min-height: 56px; }
 .board-widget .hub-items .hub-check i { border-radius: 5px; }
+.handoff-board .widget-grid.authored-portrait { grid-template:repeat(10,minmax(0,1fr)) / repeat(6,minmax(0,1fr)); }
+.handoff-board .widget-grid.authored-landscape { grid-template:repeat(6,minmax(0,1fr)) / repeat(12,minmax(0,1fr)); }
+.handoff-board .widget-slot { border-radius:clamp(10px,1.6vw,24px); overflow:hidden; }
+.handoff-board .widget-slot.tile-expanded { overflow:auto; border-radius:0; }
+.dashboard:has(.handoff-board) { max-width:none; padding:clamp(16px,3.9vh,44px) clamp(16px,2.5vw,48px); }
+.handoff-board > h1 { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); }
+.handoff-board .widget-grid { height:calc(100vh - clamp(32px,8.9vh,96px)); gap:clamp(8px,1.25vw,20px); }
+.handoff-board .widget-slot { background:var(--surface); }
+.handoff-board .widget-slot > .panel { border:0; }
+.handoff-board .board-widget h2 { font-family:Sora,system-ui,sans-serif; color:var(--ink); }
+.dashboard:has(.handoff-board) .footer { padding:0; position:absolute; inset:auto 2.5vw .3rem; }
+@media (orientation:portrait) {
+  .dashboard:has(.handoff-board) { padding:clamp(16px,3.9vw,38px); }
+  .handoff-board .widget-grid { height:calc(100vh - clamp(32px,7.8vw,76px)); gap:clamp(8px,1.95vw,18px); }
+}
+.day-timeline { display:flex; width:100%; margin:0; padding:.25em 0; overflow:hidden; list-style:none; }
+.day-timeline li { display:grid; flex:1; align-content:start; border-top:3px solid var(--accent); padding:.4em; font-size:clamp(.8rem,2cqi,1.2rem); }
+
+/* Display cards also run in small authored blocks, independent of the viewport. */
+.handoff-board .widget-content { width:100%; height:100%; min-width:0; min-height:0; }
+.handoff-board .widget-content .photo-frame { height:100%; min-height:0; }
+@container (max-width: 360px) {
+  .handoff-board .current-card, .handoff-board .forecast-card, .handoff-board .empty-photo {
+    padding:clamp(6px,5cqi,18px); overflow-wrap:anywhere;
+  }
+  .handoff-board .temperature { font-size:clamp(1.4rem,20cqi,4.5rem); }
+  .handoff-board .current-icon { margin:0; font-size:clamp(18px,14cqi,48px); }
+  .handoff-board .conditions { min-height:0; flex-wrap:wrap; }
+  .handoff-board .weather-summary { flex-wrap:wrap; gap:.3em; }
+  .handoff-board .empty-photo h2 { font-size:clamp(1rem,9cqi,2rem); margin-bottom:.35em; }
+  .handoff-board .empty-photo p, .handoff-board .condition-label { font-size:clamp(.85rem,6cqi,1.2rem); }
+  .handoff-board .hourly, .handoff-board .daily { gap:.35em; margin:.4em 0; }
+  .handoff-board .hourly li + li { padding-left:.35em; }
+  .handoff-board .hourly li:nth-child(n+3), .handoff-board .daily li:nth-child(n+3) { display:none; }
+}
+@container (max-width: 170px) {
+  .handoff-board .hourly li:nth-child(2), .handoff-board .daily li:nth-child(2) { display:none; }
+  .handoff-board .current-card .conditions > div { min-width:0; }
+  .handoff-board .hour-condition { font-size:clamp(1rem,12cqi,1.35rem); }
+  .handoff-board .weather-summary, .handoff-board .rain, .handoff-board .daily { font-size:.8rem; }
+}

@@ -1,5 +1,6 @@
 import { citiesFitSize } from './widgets/clock/capacity.js';
-import { boardFits, validPosition } from './board-layout.js';
+import { validSlotPlan } from './layout-catalog.js';
+import { validPosition } from './board-layout.js';
 import * as registrations from './widget-packages.js';
 import { validateManifest, validWidgetSettings } from './widget-manifest.js';
 
@@ -19,7 +20,7 @@ export function createWidgetCatalog(registrations) {
 export const widgetCatalog = createWidgetCatalog(registrations);
 
 export const compatibleModes = {
-  calendar: { Schedule: ['M', 'L', 'W', 'XL', 'F'], Date: ['S', 'M'], Month: ['L', 'XL', 'F'], Week: ['L', 'XL', 'F'] },
+  calendar: { Schedule: ['M', 'L', 'W', 'XL', 'F'], Date: ['S', 'M'], Month: ['L', 'XL', 'F'], Week: ['L', 'XL', 'F'], Timeline: ['W','XL','F'], 'Week agenda':['L','XL','F'] },
 };
 
 export function allowedSizes(widget) {
@@ -33,16 +34,22 @@ function instanceId() {
   return 'w-' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function upgradeDisplayInstances(display) {
-  if (!display.customViews) return display;
-  return { ...display, customViews: display.customViews.map(view => ({
-    ...view, widgets: view.widgets.map(widget => widget.id ? widget : { ...widget, id: instanceId() }),
-  })) };
-}
-
 export function newWidget(type) {
   const spec = widgetCatalog[type];
   return { id: instanceId(), type, size: spec.sizes[0], seconds: spec.intervals[0], motion: spec.motions[0] };
+}
+
+export function validWidgetInstance(widget) {
+  if (typeof widget?.type !== 'string' || !Object.hasOwn(widgetCatalog, widget.type)
+    || typeof widget.id !== 'string' || !/^w-[a-f0-9]{32}$/.test(widget.id) || !validPosition(widget.position)) return false;
+  if (widget.connectionId !== undefined && (widget.type !== 'todo' || typeof widget.connectionId !== 'string'
+    || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(widget.connectionId))) return false;
+  if (widget.listId !== undefined && (widget.type !== 'list' || typeof widget.listId !== 'string' || !widget.listId || widget.listId.length > 120)) return false;
+  if (widget.personId !== undefined && (!['calendar','list'].includes(widget.type) || typeof widget.personId !== 'string'
+    || !widget.personId || widget.personId.length > 120)) return false;
+  const spec = widgetCatalog[widget.type];
+  return validWidgetSettings(widget.settings,spec.settings) && allowedSizes(widget).includes(widget.size)
+    && spec.intervals.includes(widget.seconds) && spec.motions.includes(widget.motion);
 }
 
 export function validCustomViews(views) {
@@ -50,23 +57,20 @@ export function validCustomViews(views) {
   const ids = new Set();
   const instances = new Set();
   return views.every(view => {
-    if (!view || typeof view.id !== 'string' || !/^view-[a-z0-9-]{1,40}$/.test(view.id) || ids.has(view.id)) return false;
+    if (view?.layout !== 'slots' || typeof view.id !== 'string' || !/^view-[a-z0-9-]{1,40}$/.test(view.id)
+      || ids.has(view.id) || typeof view.name !== 'string' || !view.name.trim() || view.name.length > 60 || !validSlotPlan(view)) return false;
     ids.add(view.id);
-    return typeof view.name === 'string' && view.name.trim().length > 0 && view.name.length <= 60
-      && ['board', 'grid', 'stack'].includes(view.layout) && Array.isArray(view.widgets)
-      && (view.layout === 'board' || view.widgets.length > 0) && view.widgets.length <= 12 && view.widgets.every(widget => {
-        if (typeof widget?.type !== 'string' || !Object.hasOwn(widgetCatalog, widget.type)) return false;
-        if (widget.id !== undefined) {
-          if (typeof widget.id !== 'string' || !/^w-[a-f0-9]{32}$/.test(widget.id) || instances.has(widget.id)) return false;
-          instances.add(widget.id);
-        }
-        if (widget.connectionId !== undefined && (widget.type !== 'todo' || !widget.id || typeof widget.connectionId !== 'string'
-          || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(widget.connectionId))) return false;
-        if (!validPosition(widget.position)) return false;
-        if (widget.listId !== undefined && (widget.type !== 'list' || typeof widget.listId !== 'string' || !widget.listId || widget.listId.length > 120)) return false;
-        const spec = widgetCatalog[widget.type];
-        if (!validWidgetSettings(widget.settings, spec.settings)) return false;
-        return allowedSizes(widget).includes(widget.size) && spec.intervals.includes(widget.seconds) && spec.motions.includes(widget.motion);
-      }) && (view.layout !== 'board' || boardFits(view.widgets));
+    return view.widgets.every(widget => {
+      if (!validWidgetInstance(widget) || instances.has(widget.id)) return false;
+      instances.add(widget.id);
+      return true;
+    });
   });
+}
+
+export function validWidgetLibrary(library) {
+  if (library === undefined) return true;
+  if (!library || typeof library !== 'object' || Array.isArray(library)) return false;
+  return Object.entries(library).every(([type,version])=>
+    Object.hasOwn(widgetCatalog,type) && typeof version==='string' && /^\d{1,8}\.\d{1,8}\.\d{1,8}$/.test(version));
 }

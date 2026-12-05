@@ -101,3 +101,8 @@ export function sampleWeather(now) {
     })),
   };
 }
+
+export function displayTemperature(celsius, unit) {
+  if (!Number.isFinite(celsius)) return '—';
+  return Math.round(unit === 'F' ? celsius * 9 / 5 + 32 : celsius) + '°';
+}

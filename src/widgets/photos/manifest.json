@@ -9,7 +9,13 @@
   "sizes": [
     "wide",
     "full",
-    "compact"
+    "compact",
+    "S",
+    "M",
+    "W",
+    "L",
+    "XL",
+    "F"
   ],
   "intervals": [
     10,

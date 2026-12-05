@@ -33,7 +33,9 @@
         "Schedule",
         "Date",
         "Month",
-        "Week"
+        "Week",
+        "Timeline",
+        "Week agenda"
       ],
       "default": "Schedule"
     },

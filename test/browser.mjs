@@ -5,6 +5,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { testSlotBoards } from './slot-board-browser.mjs';
+import { testV1WidgetJourney } from './v1-widgets-browser.mjs';
+import { testScreenGallery } from './screen-gallery-browser.mjs';
 import { testCompanionInstall } from './companion-install-browser.mjs';
 import { testResponsiveInputs } from './responsive-inputs-browser.mjs';
 import { testStartup } from './startup-browser.mjs';
@@ -24,6 +27,7 @@ const chrome = spawn(executable, [
   '--remote-debugging-pipe', '--user-data-dir=' + profile, 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 const chromeClosed = new Promise(resolve => chrome.once('close', resolve));
+let failureContext;
 let chromeError;
 chrome.once('error', error => { chromeError = error; });
 
@@ -34,7 +38,7 @@ async function waitFor(fn, label) {
     if (value) return value;
     await sleep(100);
   }
-  throw new Error('Timed out waiting for ' + label);
+  throw new Error('Timed out waiting for ' + label + (failureContext ? ' · ' + await failureContext().catch(()=>'page unavailable') : ''));
 }
 
 async function testBrowser() {
@@ -81,6 +85,12 @@ async function testBrowser() {
     return result.result.value;
   }
 
+  if (process.argv[2] === '--slot-boards') return testSlotBoards({ browserCommand,command,evaluate,waitFor,origin });
+
+  if (!publicOrigin) failureContext = () => evaluate("location.pathname + location.hash + ' · ' + (document.body?.innerText || '').slice(0,600)");
+  if (process.argv[2] === '--v1-widgets') return testV1WidgetJourney({ command, evaluate, waitFor, origin });
+  if (process.argv[2] === '--screen-gallery') return testScreenGallery({ command, evaluate, waitFor, origin });
+
   const runTvPairingRecovery = () => testTvPairingRecovery({ browserCommand, command, evaluate, waitFor, origin });
   if (process.argv[2] === '--tv-pairing-recovery') return runTvPairingRecovery();
 
@@ -89,6 +99,7 @@ async function testBrowser() {
 
   await testCompanionInstall({ command, browserCommand, evaluate, waitFor, origin, server });
   if (installOnly) return;
+  await testScreenGallery({ command, evaluate, waitFor, origin });
 
   await command('Page.navigate', { url: origin + '/?widget-preview=1' });
   await waitFor(() => evaluate("document.querySelectorAll('.widget-slot .clock-card').length === 7"), 'sample clock in every published size');
@@ -98,8 +109,8 @@ async function testBrowser() {
   await evaluate("document.querySelector('input[type=checkbox]').click()");
   await evaluate("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Retry widget').click()");
   await waitFor(() => evaluate("document.querySelectorAll('.widget-slot .clock-card').length === 7"), 'tile retry');
-  for (const [type, selector, count] of [['current', '.current-card', 2], ['forecast', '.forecast-card', 2],
-    ['todo', '.due-board li', 2], ['photos', '.photo-frame img', 3]]) {
+  for (const [type, selector, count] of [['current', '.current-card', 8], ['forecast', '.forecast-card', 7],
+    ['todo', '.due-board li', 8], ['photos', '.photo-frame img', 9]]) {
     await evaluate(`document.querySelector('select').value = ${JSON.stringify(type)};
       document.querySelector('select').dispatchEvent(new Event('change', { bubbles: true }))`);
     await waitFor(() => evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length === ${count}`), type + ' preview');
@@ -111,8 +122,8 @@ async function testBrowser() {
   assert.equal(pairStart.status, 200);
   await command('Page.navigate', { url: origin + '/planner#pair=' + pairing.id });
   await waitFor(() => evaluate("document.querySelector('input[name=code]') !== null"), 'Planner unlock');
-  await evaluate("document.querySelector('.comp-entry-options .theme-picker summary').click(); document.querySelector('.comp-entry-options .theme-picker input[value=ember]').click()");
-  assert.equal(await evaluate("getComputedStyle(document.documentElement).backgroundColor"), 'rgb(32, 21, 16)');
+  await evaluate("document.querySelector('.comp-entry-options .theme-picker summary').click(); document.querySelector('.comp-entry-options .theme-picker input[value=ocean]').click()");
+  assert.equal(await evaluate("getComputedStyle(document.documentElement).backgroundColor"), 'rgb(14, 26, 43)');
   await evaluate("document.querySelector('input[name=code]').value = 'TEST-PLANNER'; document.querySelector('.unlock button').click()");
   await waitFor(() => evaluate("Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Continue · choose layout' && !b.disabled)"), 'the recognized display setup');
   assert.equal(await evaluate("document.querySelector('.comp-nav button[aria-current]').textContent"), 'Displays');
@@ -133,16 +144,18 @@ async function testBrowser() {
   })()`);
   const clickSelector = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const openProfileSettings = () => evaluate("document.querySelector('details.profile-settings:not([open]) > summary')?.click()");
-  const addWidget = async (type, viewName) => {
-    await click('Add widget');
-    await clickSelector(`button[data-widget-type="${type}"]`);
-    await click('Add to ' + viewName);
-  };
-  const toggleDefault = () => clickSelector('[aria-label="Include Family hub in rotation"]');
-  async function addFlexibleBoard() {
-    await fill('select:has(option[value="Flexible grid"])', 'Flexible grid');
-    await click('Add board');
+  async function chooseLayout(name) {
+    await click('Choose layouts');
+    await evaluate(`Array.from(document.querySelectorAll('.layout-cards button')).find(el=>el.querySelector('strong').textContent===${JSON.stringify(name)}).click()`);
+    await click('Add 1 layout');
   }
+  async function fillBlock(number, type, viewName) {
+    await clickSelector('.slot-grid button[aria-label^="Block '+number+' ·"]');
+    await click('Choose widget');
+    await clickSelector('button[data-widget-type="'+type+'"]');
+    await click('Add to '+viewName+' · block '+number);
+  }
+  const toggleDefault = () => clickSelector('[aria-label="Include Family hub in rotation"]');
   await clickSelector('.device-list-row');
   await waitFor(() => evaluate("Boolean(document.querySelector('.device-boards button'))"), 'paired device board');
   await command('Emulation.setDeviceMetricsOverride', { width: 320, height: 350, deviceScaleFactor: 1, mobile: true });
@@ -189,8 +202,8 @@ async function testBrowser() {
     await waitFor(() => evaluate(`document.body.textContent.includes(${JSON.stringify(name + ' is connected.')})`), name + ' consent callback');
   }
   await command('Fetch.disable');
-  assert.equal(await evaluate("document.querySelector('.planner-section .theme-picker input:checked').value"), 'ember');
-  assert.equal(await evaluate("getComputedStyle(document.documentElement).backgroundColor"), 'rgb(32, 21, 16)');
+  assert.equal(await evaluate("document.querySelector('.planner-section .theme-picker input:checked').value"), 'ocean');
+  assert.equal(await evaluate("getComputedStyle(document.documentElement).backgroundColor"), 'rgb(14, 26, 43)');
   await click('Displays');
   await click('Board layouts');
   await click('Add display');
@@ -199,13 +212,15 @@ async function testBrowser() {
   await openProfileSettings();
   await fill('.display-editor input[placeholder="Household default"]', 'UTC');
   await fill('select:has(option[value="24"])', '24');
-  await addFlexibleBoard();
+  await chooseLayout('Kitchen');
+  await fillBlock(1,'clock','Kitchen');
   await evaluate("Array.from(document.querySelectorAll('.display-editor label')).find(label => label.textContent.trim() === 'Show date').querySelector('input').click()");
   const longBoard = 'B'.repeat(60);
   await fill('input[name=viewName]', longBoard);
   await command('Emulation.setDeviceMetricsOverride', { width: 320, height: 350, deviceScaleFactor: 1, mobile: true });
-  await click('Add widget');
-  await waitFor(() => evaluate(`document.querySelector('.ws-add')?.textContent === 'Add to ' + ${JSON.stringify(longBoard)}`), 'long board name in widget picker');
+  await clickSelector('.slot-grid button[aria-label^="Block 2 ·"]');
+  await click('Choose widget');
+  await waitFor(() => evaluate(`document.querySelector('.ws-add')?.textContent === 'Add to ' + ${JSON.stringify(longBoard)} + ' · block 2'`), 'long board name in widget picker');
   assert.ok(await evaluate("Array.from(document.querySelectorAll('.widget-picker, .ws-picker-sheet, .ws-add')).every(el => el.scrollWidth <= el.clientWidth + 1)"), 'Long board name fits its sheet and Add button');
   await fill('input[aria-label="Search widgets"]', 'no such result');
   assert.equal(await evaluate("document.querySelectorAll('button[data-widget-type]').length"), 0);
@@ -214,17 +229,17 @@ async function testBrowser() {
   await fill('input[aria-label="Search widgets"]', 'temperature');
   assert.ok(await evaluate("Boolean(document.querySelector('button[data-widget-type=current]'))"));
   await clickSelector('button[data-widget-type=current]');
-  await click('Add to ' + longBoard);
+  await click('Add to ' + longBoard + ' · block 2');
   await fill('input[name=viewName]', 'View 1');
   await command('Emulation.clearDeviceMetricsOverride');
-  for (const type of ['forecast', 'todo', 'photos']) await addWidget(type, 'View 1');
+  for (const [index,type] of ['forecast', 'todo', 'photos'].entries()) await fillBlock(index+3, type, 'View 1');
   await click('Preview draft');
   const previewFrame = 'iframe[title="Draft display preview"]';
-  await waitFor(() => evaluate("document.querySelector('.draft-preview')?.textContent.includes('extends below this screen')"), 'draft overflow warning');
+  await waitFor(() => evaluate(`document.querySelector('${previewFrame}')?.contentDocument?.querySelectorAll('.widget-slot').length === 5`), 'authored slot preview');
   assert.equal(await evaluate(`document.querySelector('${previewFrame}').contentWindow.innerWidth`), 1920);
   assert.equal(await evaluate(`document.querySelector('${previewFrame}').contentDocument.querySelectorAll('.widget-slot').length`), 5);
-  await click('Edit Photos');
-  await waitFor(() => evaluate("!document.querySelector('.draft-preview')"), 'return to overflowing instance');
+  await click('Back to view');
+  await waitFor(() => evaluate("!!document.querySelector('.slot-editor')"), 'return to slot editor');
   await toggleDefault();
   await evaluate("document.querySelector('.sleep-settings input[type=checkbox]').click()");
   const wallTime = (offset) => new Date(Date.now() + offset * 60_000).toISOString().slice(11, 16);
@@ -311,7 +326,7 @@ async function testBrowser() {
   await waitFor(() => evaluate(`fetch('/api/household/devices').then(response => response.json()).then(({ devices }) =>
     devices.find(({ id }) => id === ${JSON.stringify(deviceId)}).actions.some(({ kind, status }) => kind === 'reload' && status === 'applied'))`),
   'the reloaded display acknowledging the action');
-  await command('Page.navigate', { url: origin + '/planner#devices' });
+  await command('Page.navigate', { url: origin + '/planner/#displays' });
   await waitFor(() => evaluate("Boolean(document.querySelector('.device-record button'))"), 'device list');
   await click('Board layouts');
   await waitFor(() => evaluate("Boolean(document.querySelector('.managed-displays'))"), 'display profiles');
@@ -334,18 +349,14 @@ async function testBrowser() {
   await click('Add display');
   await fill('input[name=displayName]', 'Hall');
   await openProfileSettings();
-  await evaluate("document.querySelector('.display-editor .theme-picker summary').click(); document.querySelector('.display-editor input[value=glacier]').click()");
-  await addFlexibleBoard();
-  await fill('.display-editor input[maxlength="60"]', 'Hall clock');
-  await fill('select:has(option[value="stack"])', 'stack');
-  await fill('select:has(option[value="compact"])', 'wide');
+  await evaluate("document.querySelector('.display-editor .theme-picker summary').click(); document.querySelector('.display-editor input[value=sky]').click()");
+  await chooseLayout('Kitchen');
+  await fill('input[name=viewName]', 'Hall clock');
+  await fillBlock(1,'clock','Hall clock');
   const connected = await evaluate("fetch('/api/household/todoist-accounts').then(r => r.json()).then(data => data.accounts)");
   for (const [index, account] of connected.entries()) {
-    await addWidget('todo', 'Hall clock');
-    const selector = '.display-editor select:has(option[value="' + account.id + '"])';
-    await waitFor(() => evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length === 1`), account.name + ' account picker');
-    await evaluate(`const picker${index} = document.querySelectorAll(${JSON.stringify(selector)})[0];
-      picker${index}.value = ${JSON.stringify(account.id)}; picker${index}.dispatchEvent(new Event('change', { bubbles: true }))`);
+    await fillBlock(index+2, 'todo', 'Hall clock');
+    await fill('.slot-controls select:has(option[value="'+account.id+'"])',account.id);
   }
 
   const moveWithKeyboard = async label => {
@@ -355,9 +366,9 @@ async function testBrowser() {
     await command('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r', unmodifiedText: '\r' });
     await command('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' });
   };
-  await moveWithKeyboard('Move widget earlier');
-  await waitFor(() => evaluate("document.querySelector('.widget-row-toggle[aria-expanded=true] .widget-position')?.textContent === '2'"), 'keyboard move to second position');
-  await moveWithKeyboard('Move widget later');
+  await moveWithKeyboard('Clear block');
+  await waitFor(() => evaluate("document.querySelector('.slot-grid button[aria-pressed=true]')?.getAttribute('aria-label').endsWith('Empty')"), 'keyboard cleared selected block');
+  await moveWithKeyboard('Undo');
   const privateReads = () => evaluate("performance.getEntriesByType('resource').filter(entry => entry.name.includes('/widget-tasks')).length");
   const readsBeforePreview = await privateReads();
   await click('Preview draft');
@@ -372,7 +383,7 @@ async function testBrowser() {
   const hall = frameDocument('hall');
   await openDisplay('hall', '/?display=hall&preview=1');
   const hallLayout = `${hall}.querySelector('.custom-view h1')?.textContent === 'Hall clock'
-    && Boolean(${hall}.querySelector('.layout-stack .size-wide .clock-card'))`;
+    && Boolean(${hall}.querySelector('.authored-landscape .size-L .clock-card'))`;
   await waitFor(() => evaluate(hallLayout), 'independent Hall layout');
   await waitFor(() => evaluate(`Array.from(${hall}.querySelectorAll('.due-board li strong'), el => el.textContent).join(',') === 'Personal task,Work task'`), 'two separate account feeds');
 
@@ -381,16 +392,16 @@ async function testBrowser() {
   const savedPlanner = () => evaluate("fetch('/api/household/planner').then(r => r.json()).then(state => state.displays)");
   const savedProfiles = await savedPlanner();
   await evaluate("document.querySelector('input[aria-label=\"Default display link\"]').closest('.record').querySelector('button').click()");
-  await addFlexibleBoard();
+  await chooseLayout('Ambient');
   await click('Cancel');
-  assert.deepEqual(await savedPlanner(), savedProfiles, 'Opening and cancelling a legacy profile preserves its stored shape');
+  assert.deepEqual(await savedPlanner(), savedProfiles, 'Opening and cancelling a profile preserves its stored shape');
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await click('Add display');
   await fill('input[name=displayName]', 'Discard this draft');
-  await addFlexibleBoard();
-  for (let index = 1; index < 12; index++) await addWidget('clock', 'View 1');
-  assert.equal(await evaluate("document.querySelectorAll('.widget-row-toggle').length"), 12);
-  assert.ok(await evaluate("Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Add widget').disabled"));
+  await chooseLayout('Tiles');
+  await click('Suggested fill');
+  assert.equal(await evaluate("document.querySelectorAll('.slot-grid button').length"), 14);
+  assert.ok(await evaluate("Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Suggested fill').disabled"));
   assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
   await click('Preview draft');
   await fill('select[aria-label="Target screen"]', '2');
@@ -401,8 +412,9 @@ async function testBrowser() {
   await command('Emulation.clearDeviceMetricsOverride');
 
   await evaluate("Array.from(document.querySelectorAll('.managed-displays .record')).find(row => row.querySelector('h3').textContent === 'Night Test').querySelector('button').click()");
-  await addFlexibleBoard();
-  await fill('.display-editor input[value="View 2"]', 'Bedside clock');
+  await chooseLayout('Ambient');
+  await click('Suggested fill');
+  await fill('input[name=viewName]', 'Bedside clock');
   await openProfileSettings();
   await fill('.display-editor select:has(option[value="25"])', '10');
   await evaluate("document.querySelector('button[aria-label=\"Move Bedside clock earlier\"]').click()");
@@ -426,17 +438,16 @@ async function testBrowser() {
   }
   await waitFor(() => headingIs('Bedside clock'), 'saved rotation order after reload');
   await waitFor(() => evaluate(hallLayout), 'saved Hall layout after reload');
-  assert.equal(await evaluate(`getComputedStyle(${hall}.documentElement).backgroundColor`), 'rgb(225, 237, 242)');
+  assert.equal(await evaluate(`getComputedStyle(${hall}.documentElement).backgroundColor`), 'rgb(220, 230, 242)');
   assert.equal(await evaluate(`getComputedStyle(${paired}.documentElement).backgroundColor`), 'rgb(230, 234, 227)');
-  await evaluate(`fetch('/api/household/planner').then(r => r.json()).then(state => {
-    state.displays.push({id:'legacy', name:'Previous Today board', views:['today'], widgets:['clock','event','current','forecast'],
-      seconds:25, large:false, location:null, timeZone:null});
-    return fetch('/api/household/planner', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(state)})
-      .then(r => { if(!r.ok) throw new Error('Legacy fixture failed'); });
+  const retiredWrite = await evaluate(`fetch('/api/household/planner').then(r=>r.json()).then(state=>{
+    const profile=state.displays.find(p=>p.id==='hall');
+    profile.views=['today'];
+    return fetch('/api/household/planner',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(state)}).then(r=>r.status);
   })`);
-  await openDisplay('legacy', '/?display=legacy&preview=1');
-  await waitFor(() => evaluate(`${frameDocument('legacy')}.querySelector('.family-hub .hub-agenda') !== null`), 'legacy Today layout');
-  console.log('Chrome passed live profile editing, view reordering and rotation, two independent saved screens, and the upgrade from an old Today layout to Family hub.');
+  assert.equal(retiredWrite,400,'A retired Today board cannot replace a saved Handoff board');
+  assert.equal(await evaluate(hallLayout),true);
+  console.log('Chrome passed live slot editing, board reordering and rotation, independent saved displays, and rejection of retired board types.');
 
   await click('Paired displays');
   await waitFor(() => evaluate("Boolean(document.querySelector('.device-list-row'))"), 'device list after layout review');
@@ -545,6 +556,7 @@ async function testBrowser() {
   await testPrepare({ command, evaluate, waitFor, origin, server, click, fill, clickSelector, moveWithKeyboard });
   await testResponsiveInputs({ command, evaluate, waitFor, origin, click, fill });
   await runTvPairingRecovery();
+  await testSlotBoards({ browserCommand,command,evaluate,waitFor,origin });
 }
 
 try {

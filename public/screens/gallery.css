@@ -1,0 +1,27 @@
+@font-face{font-family:Inter;src:url('/fonts/Inter-latin.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Sora;src:url('/fonts/Sora-latin.woff2') format('woff2');font-weight:100 800;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5f2;color:#1b1f1d;font:16px/1.5 Inter,sans-serif}
+h1,h2{font-family:Sora,sans-serif;letter-spacing:-.035em;line-height:1.12}
+h1{font-size:clamp(1.6rem,4vw,2.5rem);margin:.35em 0}
+h2{font-size:1.25rem;margin:1.7em 0 .65em}
+p{color:#515a54;margin:.3em 0 1em}
+a{color:#24533e;text-underline-offset:3px}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[tabindex="0"]:focus-visible{outline:3px solid #2458c6;outline-offset:2px}
+.masthead{display:flex;align-items:center;justify-content:space-between;padding:.7rem clamp(1rem,4vw,3rem);border-bottom:1px solid #d9dfd8;background:#fff}
+.masthead a{padding:.4em 0;text-decoration:none;font-weight:600}.masthead a:first-child{color:#1b1f1d;font-family:Sora,sans-serif}
+main{max-width:1600px;margin:auto;padding:clamp(1rem,3vw,2.5rem)}
+.search,.tools label{display:flex;gap:.5em;align-items:center;font-weight:600}
+input,select,button{font:inherit;color:inherit;background:#fff;border:1px solid #acb6ad;border-radius:.65em;padding:.55em .8em;min-height:44px}
+button{cursor:pointer}button[aria-pressed=true]{background:#1b1f1d;color:#fff}
+#groups ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,255px),1fr));gap:.6em;padding:0;list-style:none;margin:0}
+#groups a{display:flex;justify-content:space-between;align-items:center;gap:.7em;height:100%;min-height:60px;padding:.8em 1em;background:#fff;border:1px solid #dce1db;border-radius:14px;text-decoration:none;color:#1b1f1d;font-weight:500}
+#groups a::after{content:'›';color:#626c64}#groups a:hover{border-color:#758878}
+.viewer-heading,.tools{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+.viewer-heading{margin-bottom:1em}.viewer-heading h1{font-size:clamp(1.35rem,3vw,2rem)}
+.viewer-heading p{margin:0;font-size:.9em}.tools{justify-content:flex-start;gap:.6em}
+.tools select{max-width:min(55vw,24em)}
+#viewport{background:#dce0db;border-radius:16px;padding:10px;overflow:auto;max-height:90vh}
+#frame{position:relative;margin:auto;overflow:hidden}#sample{position:absolute;top:0;left:0;transform-origin:0 0;line-height:normal}
+[hidden]{display:none!important}
+@media(max-width:600px){main{padding:14px}.tools{width:100%}.search{align-items:flex-start;flex-direction:column}.search input{width:100%}#viewport{padding:3px;border-radius:6px}.masthead{padding:.5rem 1rem}}

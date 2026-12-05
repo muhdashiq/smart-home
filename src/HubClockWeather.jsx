@@ -1,3 +1,4 @@
+import { displayTemperature } from './weather';
 import React from 'react';
 import './widgets/clock/cities.css';
 import { format, formatTime } from './date-time';
@@ -41,14 +42,14 @@ export function HomeClock({now,timeZone,clockFormat,weather,location,board,world
       ? 'Sunrise '+formatTime(new Date(solar.sunrise*1000),timeZone,true,clockFormat)+' · Sunset '+formatTime(new Date(solar.sunset*1000),timeZone,true,clockFormat)
       : location.name}</p></>;
 }
-export function WeatherTile({weather,status,location}) {
+export function WeatherTile({weather,status,location,temperatureUnit}) {
   const current = weather?.current;
   const [description,icon] = current ? describeWeather(current.code,current.isDay) : [status === 'unavailable' ? 'Unavailable':'Loading…',''];
   const day = weather?.days?.[0];
   return <><div className="hub-weather-head"><h2>Weather</h2><span>3P</span></div>
-    <div className="hub-degrees">{current && <Icon type={icon}/>}<span>{Number.isFinite(current?.temperature) ? Math.round(current.temperature)+'°' : '—'}</span></div>
+    <div className="hub-degrees">{current && <Icon type={icon}/>}<span>{displayTemperature(current?.temperature, temperatureUnit)}</span></div>
     <div className="hub-weather-caption"><span className="hub-wide-only">{weather?.outlook || description}</span><span className="hub-tall-only">{weather?.shortOutlook || description}</span>
-      <p className="hub-wide-only">{day ? 'H '+Math.round(day.high)+'° · L '+Math.round(day.low)+'° · by '+(weather.source || 'Open-Meteo') : location.name}{status === 'unavailable' && current && ' · Saved'}</p></div></>;
+      <p className="hub-wide-only">{day ? 'H '+displayTemperature(day.high,temperatureUnit)+' · L '+displayTemperature(day.low,temperatureUnit) : location.name}{status === 'unavailable' && current && ' · Saved'}</p></div></>;
 }
 export function TokyoClock({now,clockFormat,settings={},sampleTime=false,timeZone='UTC'}) {
   const cities = clockCities(settings,standardCities);

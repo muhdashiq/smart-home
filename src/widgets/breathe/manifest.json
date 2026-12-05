@@ -1,0 +1,35 @@
+{
+  "packageId": "home-display/breathe",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Breathe",
+  "sizes": [
+    "M",
+    "F"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [],
+  "settings": {
+    "seconds": {
+      "type": "choice",
+      "label": "Seconds per breath phase",
+      "options": [
+        "4",
+        "3",
+        "5",
+        "6"
+      ],
+      "default": "4"
+    }
+  },
+  "description": "Guided breathing animation.",
+  "source": "On-screen breathing guide"
+}

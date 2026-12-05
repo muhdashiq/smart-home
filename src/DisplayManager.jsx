@@ -2,44 +2,12 @@ import { wallTime } from './date-time';
 import { MiniBoard } from './Companion';
 import ThemePicker from './ThemePicker';
 import React, { useEffect, useState } from 'react';
-import { defaultScreen, defaultSleep, displayPath, rotationOptions, validSleep, viewOptions, widgetOptions } from './display-settings';
+import { defaultScreen, defaultSleep, displayPath, rotationOptions, validSleep, viewOptions } from './display-settings';
 import { householdRequest } from './household';
-import { upgradeDisplayInstances } from './widget-catalog';
 import SpatialEditor from './SpatialEditor';
 import ViewBuilder from './ViewBuilder';
 import SleepClock from './SleepClock';
 import { findCities } from './weather';
-
-function OptionList({ label, options, selected, onChange }) {
-  function move(index, step) {
-    const next = [...selected];
-    [next[index], next[index + step]] = [next[index + step], next[index]];
-    onChange(next);
-  }
-
-  return <fieldset className="screen-checks">
-    <legend>{label}</legend>
-    <div className="display-checks">
-      {options.map(([id, name]) => <label className="check-label" key={id}>
-        <input type="checkbox" checked={selected.includes(id)}
-          disabled={selected.length === 1 && selected.includes(id)} onChange={({ target }) => {
-            onChange(target.checked ? [...selected, id] : selected.filter((value) => value !== id));
-          }} />
-        {name}
-      </label>)}
-    </div>
-    {selected.length > 1 && <ol className="display-order" aria-label={label + ' order'}>
-      {selected.map((id, index) => {
-        const name = options.find(([value]) => value === id)[1];
-        return <li key={id}>
-          <span>{name}</span>
-          <button type="button" disabled={index === 0} onClick={() => move(index, -1)} aria-label={'Move ' + name + ' earlier'}>Earlier</button>
-          <button type="button" disabled={index === selected.length - 1} onClick={() => move(index, 1)} aria-label={'Move ' + name + ' later'}>Later</button>
-        </li>;
-      })}
-    </ol>}
-  </fieldset>;
-}
 
 function LocationPicker({ location, onChange }) {
   const [query, setQuery] = useState('');
@@ -95,8 +63,8 @@ function nextId(name, displays) {
   return id;
 }
 
-function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, lists, member, initialView }) {
-  const [draft, setDraft] = useState(() => display ? upgradeDisplayInstances(display) : { ...defaultScreen, id: '', name: '' });
+function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, lists, people, member, initialView }) {
+  const [draft, setDraft] = useState(() => display || { ...defaultScreen, id: '', name: '' });
   const [validation, setValidation] = useState('');
   const [invalidView, setInvalidView] = useState(null);
   const sleep = draft.sleep || defaultSleep;
@@ -137,6 +105,13 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, li
     update('sleep', { ...sleep, [key]: value });
   }
 
+  if (initialView && draft.customViews?.some(view=>view.id===initialView)) return <form className="edit-form display-editor" onSubmit={submit}>
+    <header className="composer-actions"><button type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+      <button type="submit" className="primary" disabled={busy}>Done</button></header>
+    {validation && <p role="status">{validation}</p>}
+    <ViewBuilder direct people={people} lists={lists} assigned={assigned} initialView={initialView} draft={draft} onChange={setDraft} invalidView={invalidView}/>
+  </form>;
+
   return <form className="edit-form display-editor" onSubmit={submit}>
     {assigned.length > 0 && <p className="planner-muted">Devices using this profile · {assigned.map(({ name }) => name).join(', ')}</p>}
     <div className="profile-header">
@@ -148,8 +123,7 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, li
       </div>
     </div>
     {validation && <p className="planner-message" role="status">{validation}</p>}
-    <ViewBuilder assigned={assigned} initialView={initialView} lists={lists} draft={draft} onChange={setDraft} invalidView={invalidView}
-      todayOptions={<OptionList label="Today widgets" options={widgetOptions} selected={draft.widgets} onChange={value => update('widgets', value)} />} />
+    <ViewBuilder people={people} assigned={assigned} initialView={initialView} lists={lists} draft={draft} onChange={setDraft} invalidView={invalidView} />
     {!member && <details className="profile-settings"><summary>Profile settings</summary>
     <div className="form-grid">
       <label>Clock time zone<input value={draft.timeZone || ''} maxLength={80} placeholder="Household default"
@@ -195,7 +169,7 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, li
   </form>;
 }
 
-export default function DisplayManager({ displays, editing, setEditing, busy, onSave, onRemove, lists = [], member, initialView }) {
+export default function DisplayManager({ displays, editing, setEditing, busy, onSave, onRemove, lists = [], people = [], member, initialView }) {
   const [devices, setDevices] = useState([]);
   useEffect(() => {
     if (member) return;
@@ -213,9 +187,9 @@ export default function DisplayManager({ displays, editing, setEditing, busy, on
     };
   }, [member]);
   const assignedTo = id => devices.filter(device => (device.profileId || defaultScreen.id) === id);
-  const directBoard = initialView === 'family' || editing?.customViews?.some(view => view.id === initialView && view.layout === 'board');
+  const directBoard = initialView === 'family';
   if (editing && directBoard) return <SpatialEditor key={editing.id + ':' + initialView}
-    profile={editing} boardId={initialView} assigned={assignedTo(editing.id)} lists={lists} busy={busy}
+    profile={editing} assigned={assignedTo(editing.id)} lists={lists} busy={busy}
     onCancel={() => setEditing(null)} onDone={async screen => {
       const saved = await onSave(screen);
       if (saved) setEditing(null);
@@ -225,7 +199,7 @@ export default function DisplayManager({ displays, editing, setEditing, busy, on
 
   return <>
 
-    {editing && <DisplayEditor initialView={initialView} lists={lists} member={member} key={editing.id || 'new'} display={editing.id ? editing : null} displays={displays} assigned={assignedTo(editing.id)}
+    {editing && <DisplayEditor people={people} initialView={initialView} lists={lists} member={member} key={editing.id || 'new'} display={editing.id ? editing : null} displays={displays} assigned={assignedTo(editing.id)}
       busy={busy} onCancel={() => setEditing(null)} onSave={async (display) => {
         if (await onSave(display)) setEditing(null);
       }} />}

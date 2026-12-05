@@ -1,0 +1,8 @@
+.screen-moment,.screen-identify { position:fixed; z-index:30; inset:auto 4vw 6vh auto; background:#fbefd6; color:#3a2800; box-shadow:0 8px 40px #0003; border-radius:1.8vw; padding:2vw; width:min(48vw,900px); overflow-wrap:anywhere; display:grid; gap:.8vw; text-align:left; font:500 clamp(24px,3vw,66px)/1.2 Inter, sans-serif; }
+.screen-moment small,.screen-identify small { font-size:max(18px,1.6vw); }
+.screen-moment.photo {background:white;color:#1b1f1d;}
+.screen-moment img {max-width:100%;max-height:48vh;object-fit:contain;}
+.screen-moment.timer,.screen-identify {background:#1b1f1d;color:white;}
+.screen-identify {width:auto;inset:5vh 4vw auto auto;text-align:center;}
+.screen-identify strong {letter-spacing:.4em;padding-left:.4em;}
+.fleet-away {min-height:100vh;background:#000;}

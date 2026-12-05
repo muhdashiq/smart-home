@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { householdDate, householdRequest, readStorage, saveStorage } from './household';
 
-import { upgradeScreenLayout } from './display-settings';
+import { availableBoardTarget } from './profile-boards';
+import { migrateThemeSettings } from './themes';
+import { sharedDisplayPhoto, upgradeScreenLayout } from './display-settings';
 import { subscribeChanges } from './live-changes';
 import { flushChecks } from './display-check-queue';
 
@@ -19,12 +21,20 @@ function readBoard(screenId) {
   if (!cached) return null;
   if (!cacheIsCurrent(cached)) { clearCache(); return null; }
   if (cached.screenId !== screenId || !cached.board?.screen) return null;
-  const screen = upgradeScreenLayout(cached.board.screen);
-  if (screen === cached.board.screen) return cached;
-  const upgraded = { ...cached, board: { ...cached.board, screen, photos: [] },
-    actions: (cached.actions || []).filter(action => action.kind !== 'view'), photoOverride: false };
-  clearCache();
-  cacheBoard(upgraded);
+  const layout = upgradeScreenLayout(cached.board.screen);
+  const screen = migrateThemeSettings(layout);
+  const photos = cached.board.photos || [];
+  const allowedPhotos = photos.filter(sharedDisplayPhoto);
+  if (screen === cached.board.screen && allowedPhotos.length === photos.length) return cached;
+  const layoutChanged = layout !== cached.board.screen;
+  const upgraded = { ...cached, board: { ...cached.board, screen, photos: allowedPhotos }, actions:cached.actions || [] };
+  if (layoutChanged) {
+    const keepPhotos = screen.customViews?.some(v => screen.views.includes(v.id) && v.widgets.some(w => w.type === 'photos' || w.type === 'artwall'));
+    if (!keepPhotos && !screen.theme?.endsWith(':photo')) upgraded.board.photos = [];
+    upgraded.actions = upgraded.actions.filter(action => !['view', 'presenceView'].includes(action.kind) || availableBoardTarget(screen, action.value));
+    upgraded.photoOverride = false;
+  }
+  cacheBoard(upgraded, !layoutChanged);
   return upgraded;
 }
 
@@ -37,14 +47,14 @@ function clearCache() {
   }
 }
 
-function cacheBoard(snapshot) {
-  const saved = { ...snapshot, actions: snapshot.actions.filter(({ kind }) => kind !== 'reload') };
+function cacheBoard(snapshot, preserveExisting = false) {
+  const saved = { ...snapshot, actions: snapshot.actions.filter(({ kind }) => kind !== 'reload' && !kind.startsWith('presence')) };
   try {
     localStorage.setItem(cacheKey, JSON.stringify(saved));
     localStorage.removeItem(previousCacheKey);
   } catch {
     // Some TV browsers have small quotas. Keep the schedule and settings even without photos.
-    saveStorage(cacheKey, { ...saved, board: { ...saved.board, photos: [] } });
+    if (!preserveExisting) saveStorage(cacheKey, { ...saved, board: { ...saved.board, photos: [] } });
   }
 }
 
@@ -161,16 +171,10 @@ export function useDisplayBoard(screenId, report, preview = false, previewDevice
   return { board: visible?.board, actions: visible?.actions, canCheck: visible?.canCheck, deviceId: visible?.deviceId, syncedAt: visible?.syncedAt, stale, pairingReason };
 }
 
-export function useScreenSlide(settings, photoCount, paused) {
+export function useScreenSlide(settings, paused) {
   const [position, setPosition] = useState(0);
-  const photoSlots = Math.max(1, photoCount);
   const views = settings.views.join(',');
-  const slides = settings.views.flatMap((name) =>
-    name === 'photos'
-      ? Array.from({ length: photoSlots }, (_, photoIndex) => ({ name, photoIndex }))
-      : [{ name }],
-  );
-
+  const slides = settings.views;
   useEffect(() => {
     setPosition(0);
     if (paused || slides.length < 2) return undefined;
@@ -179,7 +183,7 @@ export function useScreenSlide(settings, photoCount, paused) {
   }, [paused, views, settings.seconds, slides.length]);
 
   const move = React.useCallback(step => setPosition(index => (index + step + slides.length) % slides.length), [slides.length]);
-  return { ...slides[position % slides.length], move };
+  return { name: slides[position % slides.length], move };
 
 }
 

@@ -8,7 +8,13 @@
   "title": "Current weather",
   "sizes": [
     "compact",
-    "wide"
+    "wide",
+    "S",
+    "M",
+    "W",
+    "L",
+    "XL",
+    "F"
   ],
   "intervals": [
     900,

@@ -207,7 +207,7 @@ export default function FamilyHub({ board, now, timeZone, clockFormat, location,
   const contents = {
     clock: <HomeClock {...{now,timeZone,clockFormat,weather,location,board,worldSettings}}/>,
     world: <WorldClock {...{now,timeZone,clockFormat}} settings={worldSettings} sampleTime={demo}/>,
-    weather: <WeatherTile {...{weather,status,location}}/>,
+    weather: <WeatherTile temperatureUnit={board?.screen?.temperatureUnit} {...{weather,status,location}}/>,
     date: <DateTile {...{now,timeZone}} day={householdDate(timeZone,now)}/>,
     agenda: <Agenda {...{board,now,timeZone,clockFormat}}/>,
     groceries: groceryRows.length || !rows.length ? <Groceries rows={groceryRows} people={board?.people || []}/>

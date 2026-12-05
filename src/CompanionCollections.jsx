@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { AppearancePresets, HouseholdPresence } from './HouseholdPreferences';
+import ProfileLibrary from './ProfileLibrary';
 import AppInstall from './AppInstall';
 import { Icon } from './Companion';
 import { widgetCatalog } from './widget-catalog';
@@ -52,8 +54,12 @@ export function CompanionContent({ state, select, openList, create, save, busy }
   </div>;
 }
 
-export function CompanionHousehold({ state, select, addPerson }) {
+export function CompanionHousehold({ state, select, addPerson, onSave, onEdit }) {
   const [menu, setMenu] = useState(false);
+  const [panel, setPanel] = useState('');
+  if (panel === 'library') return <ProfileLibrary profiles={state.displays} onSave={onSave} onEdit={onEdit} onBack={() => setPanel('')}/>;
+  if (panel === 'presence') return <HouseholdPresence back={() => setPanel('')} member={state.member} profiles={state.displays}/>;
+  if (panel === 'settings' && !state.member) return <AppearancePresets back={() => setPanel('')}/>;
   return <div className="comp-collection comp-household">
     <header className="comp-landing-head"><h1>Household</h1><button className="comp-pill" aria-expanded={menu} onClick={() => setMenu(!menu)}>Our home ⌄</button></header>
     {menu && <div className="comp-menu"><button onClick={() => select('account')}>Account</button><button onClick={() => select('people')}>Manage people</button></div>}
@@ -71,6 +77,12 @@ export function CompanionHousehold({ state, select, addPerson }) {
         <ul>{packages.map(widget => <li key={widget.packageId}>{widget.title}</li>)}</ul></details>
         : <div key={label} className="comp-widget-empty"><span>{label}</span><span>None installed</span></div>;
     })}</Group>
+    <Group title="Manage household">
+      <Row title="Widget library" detail="Browse widgets and manage installed packages" icon="Content" open={() => setPanel('library')}/>
+      <Row title="Who’s home" detail="Member check-ins and privacy" icon="Household" open={() => setPanel('presence')}/>
+      {!state.member && <Row title="Household settings" detail="Household defaults and room presets" icon="Settings" open={() => setPanel('settings')}/>}
+    </Group>
+    <a className="comp-link" href="/screens/">Explore sample screens</a>
     <AppInstall name="Companion" />
   </div>;
 }

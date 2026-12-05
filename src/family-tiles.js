@@ -1,6 +1,6 @@
 import { citiesFitSize } from './widgets/clock/capacity.js';
 import { dimensions, placeWidgets, validPosition } from './board-layout.js';
-import { allowedSizes, validCustomViews, widgetCatalog } from './widget-catalog.js';
+import { allowedSizes, validWidgetInstance, widgetCatalog } from './widget-catalog.js';
 import { validWidgetSettings } from './widget-manifest.js';
 
 export const nativeTiles = {
@@ -40,7 +40,7 @@ export function validFamilyTiles(tiles, customViews = []) {
     if (!tile?.id || ids.has(tile.id) || !validPosition(tile.position)) return false;
     ids.add(tile.id);
     if (!tile.native) {
-      return validCustomViews([{ id: 'view-family', name: 'Family hub', layout: 'grid', widgets: [tile] }]);
+      return validWidgetInstance(tile);
     }
     const spec = Object.hasOwn(nativeTiles,tile.id) && nativeTiles[tile.id];
     return tile.native === true && spec && spec.type === tile.type && spec.sizes.includes(tile.size)

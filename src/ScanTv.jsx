@@ -1,3 +1,5 @@
+import { themes } from './themes';
+import { layoutChoices } from './layout-catalog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { householdRequest } from './household';
 import './phone-device.css';
@@ -219,11 +221,12 @@ export default function ScanTv({ onApproved, onAccessChange, onClose, displays =
           <button className="primary" disabled={!confirmedCode || busy}>Continue · choose layout</button>
         </> : <>
           <label>Starting board<select value={profile} onChange={e => setProfile(e.target.value)}>
-            <optgroup label="New display layout"><option value="template-family">Family hub</option><option value="template-focus">Focus</option><option value="template-ambient">Ambient clock</option></optgroup>
+            <optgroup label="New display layout"><option value="template-family">Family hub</option>{layoutChoices.filter(([id])=>id!=='family-hub').map(([id,layout])=><option key={id} value={'template-'+id}>
+              {layout.name}{layout.orientation==='portrait' ? ' (portrait)' : ''}</option>)}</optgroup>
             {displays.length > 0 && <optgroup label="Use existing layout">{displays.map(display => <option key={display.id} value={'profile-' + display.id}>{display.name}</option>)}</optgroup>}
           </select></label>
           {profile.startsWith('template-') && <label>Display theme<select value={theme} onChange={e => setTheme(e.target.value)}>
-            {['Daylight','Midnight','Garden','Auto'].map(option => <option key={option} value={option.toLowerCase()}>{option}</option>)}</select></label>}
+            {themes.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
           <button className="primary" disabled={busy || !confirmedCode}>Approve device</button>
           <button type="button" disabled={busy} onClick={() => setStep(1)}>Back</button></>}
       </form>}

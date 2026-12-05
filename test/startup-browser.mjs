@@ -47,14 +47,18 @@ export async function testStartup({ command, events, evaluate, waitFor, origin }
     }
 
     for (const path of ['/planner/', '/prepare/']) {
+      await evaluate("localStorage.setItem('home-display-planner-theme',JSON.stringify('custom:glacier:ember:ab0571:texture'))");
       await holdRequest(path, { urlPattern: '*/api/household/planner' }, () => checkSurface(path));
       await waitFor(() => evaluate("Boolean(document.querySelector('form.unlock'))"), 'resolved access at ' + path);
+      assert.equal(await evaluate("JSON.parse(localStorage.getItem('home-display-planner-theme'))"), 'custom:daylight:midnight:ab0571:texture');
+      await evaluate("localStorage.removeItem('home-display-planner-theme')");
     }
 
     const key = 'home-display-cached-board-v2';
     const snapshot = {
-      screenId: 'default', syncedAt: Date.now(), actions: [],
-      board: { screen: { ...defaultScreen, views: ['tasks'] }, tasks: [], people: [] },
+      screenId: 'default', syncedAt: Date.now(), photoOverride:true,
+      actions:[{kind:'view',value:'family',expires:Date.now()+60000}],
+      board: { screen: { ...defaultScreen, theme:'pine', views:['family'] }, photos:[{id:'fixture'}], tasks:[], people:[], events:[], shopping:[], sharedItems:[] },
     };
     await evaluate(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(snapshot))})`);
     const sync = { urlPattern: '*/api/household/display-sync' };
@@ -62,7 +66,14 @@ export async function testStartup({ command, events, evaluate, waitFor, origin }
       await checkSurface('online TV with a saved board');
       await command('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
     });
-    await waitFor(() => evaluate("Boolean(document.querySelector('.due-board') && document.querySelector('.kiosk-offline'))"), 'saved board on connection failure');
+    await waitFor(() => evaluate("Boolean(document.querySelector('.family-hub') && document.querySelector('.kiosk-offline'))"), 'saved board on connection failure');
+
+    const migrated = await evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(key)}))`);
+    assert.equal(migrated.board.screen.theme,'midnight');
+    assert.deepEqual(migrated.board.screen.views,snapshot.board.screen.views);
+    assert.deepEqual(migrated.board.photos,snapshot.board.photos);
+    assert.deepEqual(migrated.actions,snapshot.actions);
+    assert.equal(migrated.photoOverride,true);
 
     // A successful network response denying access supersedes the same eligible snapshot.
     await holdRequest('/', sync, () => checkSurface('TV awaiting authorization'));

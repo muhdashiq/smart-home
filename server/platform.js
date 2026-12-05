@@ -1,5 +1,14 @@
-import { packageBoards } from '../src/profile-boards.js';
-import { makeBoard } from '../src/board-templates.js';
+import { findTheme } from '../src/themes.js';
+import { migrateStoredThemes } from './theme-migration.js';
+import { GuestNetworks, validGuestNetwork } from './guest-wifi.js';
+import { fleetHealth, initializeHealth, recordHealth } from './fleet-health.js';
+import { effectiveKidsMode, applyFleetCommand, copyDeviceSettings, fleetCommand, initializeFleet, renderMoments } from './fleet-commands.js';
+import { scheduledScene, validSchedule } from '../src/fleet-scenes.js';
+import { HouseholdPreferences } from './household-preferences.js';
+import { retireStoredBoards, cleanBoardReferences } from './retire-boards.js';
+import { availableBoardTarget, packageBoards } from '../src/profile-boards.js';
+import { layoutChoices } from '../src/layout-catalog.js';
+import { makeSlotBoard, suggestedFill } from '../src/slot-boards.js';
 import { changeDisplayedTask } from './display-check.js';
 import { defaultScreen, validScreen } from '../src/display-settings.js';
 import { ListMembers, memberKey, validMemberCode } from './list-members.js';
@@ -32,11 +41,16 @@ function validDeviceId(id) {
 }
 
 function deviceChange(body) {
+  const command = fleetCommand(body);
+  if (command) return command;
   if (body?.type === 'appearance') {
     const patch = body.settings;
-    const fields = ['theme','brightness','seconds','sleep','burnIn','touch'];
+    const fields = ['theme','brightness','seconds','sleep','burnIn','touch','kidsMode','large','schedule'];
     if (!patch || typeof patch !== 'object' || Array.isArray(patch) || !Object.keys(patch).length
-      || !Object.keys(patch).every(key => fields.includes(key)) || !validScreen({...defaultScreen, ...patch})) return null;
+      || !Object.keys(patch).every(key => fields.includes(key))) return null;
+    const values = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== null));
+    if (!validScreen({...defaultScreen, ...values}) || (values.kidsMode !== undefined && typeof values.kidsMode !== 'boolean')
+      || (values.schedule !== undefined && !validSchedule(values.schedule))) return null;
     return {type:'appearance', settings:patch};
   }
   if (body?.type === 'assign' && isDisplayId(body.profileId)) return { type: 'assign', profileId: body.profileId };
@@ -65,10 +79,11 @@ function displayReport(body) {
     profile: isDisplayId(body?.profile) ? body.profile : null,
     appearanceRevision: Number.isSafeInteger(body?.appearanceRevision) ? body.appearanceRevision : 0,
     photoOverride: body?.photoOverride === true,
+    boot:body?.boot, connection:body?.connection,
     build: typeof body?.build === 'string' && /^[a-zA-Z0-9._-]{1,64}$/.test(body.build) ? body.build : null,
     mode: ['awake', 'sleep'].includes(body?.mode) ? body.mode : null,
     view: viewOptions.some(([view]) => view === body?.view) || customTarget(body?.view) ? body.view : null,
-    receipts: Array.isArray(body?.receipts) ? body.receipts.slice(0, 4).filter((item) =>
+    receipts: Array.isArray(body?.receipts) ? body.receipts.slice(0, 12).filter((item) =>
       validDeviceId(item?.id) && ['applied', 'failed'].includes(item.status)) : [],
   };
 }
@@ -118,12 +133,14 @@ function sessionCookie(request, role) {
     .find((part) => part.startsWith(prefix))?.slice(prefix.length);
 }
 
-async function hasPlannerSession(request, code) {
+async function hasPlannerSession(request, env) {
+  const code = env.PLANNER_CODE;
   if (!code) return false;
   const [credential, member] = (sessionCookie(request, 'planner') || '').split('~');
   const match = /^(\d+)\.([a-f0-9]{64})$/.exec(credential);
   if (!match || Number(match[1]) <= Math.floor(Date.now() / 1000)) return false;
-  return equal(match[2], await signature(code, member ? 'member-' + member : 'operator-v2', match[1]));
+  if (!await equal(match[2], await signature(code, member ? 'member-' + member : 'operator-v2', match[1]))) return false;
+  return !member || Boolean(await env.HOUSEHOLD.getByName('home').memberFor(await memberKey(member)));
 }
 
 function isMember(request) {
@@ -164,7 +181,7 @@ async function pairDisplay(request, env, action) {
   }
 
   if (['pair-approve', 'pair-lookup', 'pair-cancel'].includes(action) && isMember(request)) return send(403, { error: 'Use the household operator code to pair displays.' });
-  if (['pair-approve', 'pair-lookup', 'pair-cancel'].includes(action) && !await hasPlannerSession(request, env.PLANNER_CODE)) {
+  if (['pair-approve', 'pair-lookup', 'pair-cancel'].includes(action) && !await hasPlannerSession(request, env)) {
     return send(401, { error: 'Unlock Planner to pair a device.' });
   }
   const body = await readJson(request, 1024);
@@ -190,8 +207,8 @@ async function pairDisplay(request, env, action) {
     const room = body.room || '';
     const profileId = body.profileId || '';
     if (typeof room !== 'string' || room.length > 60 || (profileId && !isDisplayId(profileId))
-      || body.theme && !['daylight','midnight','garden','auto'].includes(body.theme)
-      || body.template && !['family','focus','ambient'].includes(body.template)) return send(400, { error: 'Check the room, board and theme.' });
+      || body.theme && !findTheme(body.theme)
+      || body.template && body.template !== 'family' && !layoutChoices.some(([id]) => id === body.template)) return send(400, { error: 'Check the room, board and theme.' });
     const approved = await household.approveDevice(deviceId, name || 'Display ' + deviceId.slice(0, 8).toUpperCase(), pairUntil, room.trim(), profileId, body.template, body.theme);
     if (!approved) return send(410, { error: 'This pairing is no longer available. Generate a new QR code on the device.' });
     return send(200, { approved: true });
@@ -213,6 +230,10 @@ async function pairDisplay(request, env, action) {
 export const householdService = Base => class extends Base {
   constructor(ctx, env) {
     super(ctx, env);
+    this.guestNetworks = new GuestNetworks(ctx.storage.sql, env.DISPLAY_CODE);
+    this.preferences = new HouseholdPreferences(ctx.storage.sql);
+    initializeFleet(ctx.storage.sql);
+    initializeHealth(ctx.storage.sql);
     this.members = new ListMembers((query, ...args) => ctx.storage.sql.exec(query, ...args).toArray());
     this.todoist = new TodoistConnections((query, ...args) => ctx.storage.sql.exec(query, ...args).toArray(), env);
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS display_checks (device TEXT, operation TEXT, task TEXT, completed INTEGER, expires INTEGER, PRIMARY KEY(device, operation))');
@@ -236,9 +257,55 @@ export const householdService = Base => class extends Base {
       kind TEXT, id TEXT NOT NULL, value TEXT NOT NULL, expires INTEGER NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY (device_id, kind)
     )`);
+    migrateStoredThemes(ctx.storage);
+    ctx.storage.transactionSync(() => retireStoredBoards(ctx.storage.sql));
   }
 
-  memberFor(key) { return this.members.find(key); }
+  async guestWifi(id, method, input) {
+    const guest = this.guestNetworks;
+    if (!guest.active(id)) return null;
+    if (method === 'DELETE') guest.clear(id);
+    if (method === 'POST') {
+      const sealed = await guest.encode(id, input);
+      if (!guest.active(id)) return null;
+      this.ctx.storage.sql.exec('INSERT OR REPLACE INTO guest_networks VALUES (?,?)',id,sealed);
+    }
+    if (method !== 'read') return { configured: Boolean(guest.sealed(id)) };
+    const assigned = () => {
+      const device = guest.active(id);
+      if (!device) return false;
+      const profile = this.read().displays.find(p=>p.id===(device.profile || 'default'));
+      return profile && packageBoards(profile).some(v=>profile.views.includes(v.id) && v.widgets.some(w=>w.type==='guestwifi'));
+    };
+    const sealed = guest.sealed(id);
+    if (!sealed || !assigned()) return {};
+    const network = await guest.decode(id,sealed);
+    return assigned() && guest.sealed(id)===sealed ? { network } : {};
+  }
+
+  householdPresets(change) {
+    if (change && !this.ctx.storage.transactionSync(() => this.preferences.updatePreset(change))) return null;
+    if (change) this.notifyDisplays();
+    return this.preferences.presets();
+  }
+
+  householdPresence(member, change) {
+    const state = this.read();
+    const devices = change?.action === 'uses' ? this.listDevices() : [];
+    if (change?.action === 'uses' && change.board) {
+      const device = devices.find(d => d.id === change.device);
+      const profile = state.displays.find(p => p.id === (device?.profileId || 'default'));
+      if (!device || !profile?.views.includes(change.board)) return { status: 400, body: { error: 'Choose a board in this display’s rotation.' } };
+    }
+    const res = this.ctx.storage.transactionSync(() => this.preferences.presence(state.people, member, change, devices));
+    if (change && res.status === 200) this.notifyDisplays();
+    return res;
+  }
+
+  memberFor(key) {
+    const id = this.members.find(key);
+    return id && this.read().people.some(p => p.id === id) ? id : '';
+  }
 
   enrollMember(person, key) {
     return this.read().people.some(row => row.id === person) && this.members.enroll(person, key);
@@ -307,8 +374,8 @@ export const householdService = Base => class extends Base {
         profileId = 'screen-' + id;
         const profile = { ...defaultScreen, id: profileId, name, theme: theme || 'daylight' };
         if (template !== 'family') {
-          const title = template === 'ambient' ? 'Ambient' : 'Focus';
-          const board = makeBoard(title, title);
+          let board = makeSlotBoard(template);
+          for (const orientation of Object.keys(board.slots)) board = suggestedFill(board, orientation, state.people);
           profile.customViews = [board];
           profile.views = [board.id];
         }
@@ -345,7 +412,13 @@ export const householdService = Base => class extends Base {
       if (receipt && receipt.task !== input.id) return false;
       if (receipt && (receipt.completed === 0 || input.completed)) return true;
       const state = this.read();
-      if (!changeDisplayedTask(state, row.profileId || 'default', input, deviceId, row.name, override?.value, row.appearance)) return false;
+      const profileId = row.profileId || 'default';
+      const profile = {...state.displays.find(item => item.id === profileId), ...row.appearance};
+      const scene = row.actions.find(action => action.kind === 'scene' && action.expires > now)?.value
+        || this.preferences.displayPresence(deviceId, profile, state.people).find(action => action.kind === 'presenceAway')?.value
+        || scheduledScene(profile.schedule, new Date(now), profile.timeZone || config.timeZone);
+      if (scene === 'Guests' || (['Away','Night'].includes(scene) && override?.value !== 'wake')) return false;
+      if (!changeDisplayedTask(state, profileId, input, deviceId, row.name, override?.value, row.appearance)) return false;
       this.store(state);
       sql.exec('INSERT OR REPLACE INTO display_checks VALUES (?, ?, ?, ?, ?)', deviceId, input.operation, input.id,
         Number(input.completed), now + 72 * 60 * 60 * 1000);
@@ -383,13 +456,27 @@ export const householdService = Base => class extends Base {
       ORDER BY d.added_at DESC, d.id`, seconds, seconds).toArray();
     const actions = sql.exec(`SELECT a.device_id AS deviceId, a.kind, a.value, a.expires, a.status
       FROM display_device_actions a JOIN display_devices d ON d.id = a.device_id WHERE d.revoked = 0 AND d.expires > ?`, seconds).toArray();
-    return devices.map((device) => ({ ...device, appearance:JSON.parse(device.appearance || '{}'), actions: actions.filter((action) => action.deviceId === device.id)
-      .map(({ kind, value, status, expires }) => ({ kind, value, expires, status: status === 'pending' && expires <= now ? 'expired' : status })) }));
+    const presets = this.preferences.presets();
+    const health = fleetHealth(sql, now);
+    const profiles = new Map(this.read().displays.map(profile => [profile.id, profile]));
+    return devices.map(device => {
+      const resolved = this.preferences.appearance(device.room, JSON.parse(device.appearance || '{}'), presets);
+      const kidsMode = effectiveKidsMode(resolved.appearance, profiles.get(device.profileId || 'default'));
+      return { ...device, ...resolved, kidsMode, health:health.get(device.id),
+        actions: actions.filter(action => action.deviceId === device.id).map(({ kind, value, status, expires }) =>
+          ({ kind, value, expires, status: status === 'pending' && expires <= now ? 'expired' : status })) };
+    });
   }
 
   removeDevice(id) {
     // Keep the record until the original QR code expires so it cannot restore access.
-    this.ctx.storage.sql.exec('UPDATE display_devices SET revoked = 1 WHERE id = ?', id);
+    const sql = this.ctx.storage.sql;
+    sql.exec('UPDATE display_devices SET revoked = 1 WHERE id = ?', id);
+    this.guestNetworks.clear(id);
+    sql.exec('DELETE FROM fleet_health WHERE device=?',id);
+    sql.exec('DELETE FROM fleet_activity WHERE device=?',id);
+    sql.exec('DELETE FROM fleet_undo WHERE device=?',id);
+    sql.exec('DELETE FROM display_device_actions WHERE device_id=?',id);
     this.notifyDisplays();
   }
 
@@ -402,15 +489,17 @@ export const householdService = Base => class extends Base {
     if (!actions.some(action => action.kind === 'view') && device.view && device.mode !== 'sleep') {
       actions.push({ kind: 'view', value: device.view, expires: Date.now() + 30000 });
     }
-    return { ...displayState(state, profileId, actions.some(action => action.kind === 'view' && action.value === 'photos'), device.appearance), actions };
+    actions.push(...this.preferences.displayPresence(id, state.displays.find(p => p.id === profileId), state.people));
+    return { ...displayState(state, profileId, false, device.appearance), actions:renderMoments(actions, () => state, device.appearance, profileId) };
   }
 
   readDisplay(id, since) {
-    const device = this.ctx.storage.sql.exec(`SELECT s.profile_id AS profile, a.settings AS appearance FROM display_devices d LEFT JOIN display_device_settings s ON s.device_id = d.id
+    const device = this.ctx.storage.sql.exec(`SELECT s.room, s.profile_id AS profile, a.settings AS appearance FROM display_devices d LEFT JOIN display_device_settings s ON s.device_id = d.id
       LEFT JOIN device_appearance a ON a.device_id = d.id WHERE d.id = ? AND connected = 1 AND revoked = 0 AND expires > ?`, id, Math.floor(Date.now() / 1000)).toArray()[0];
     if (!device) return null;
-    const state = this.read(device.appearance ? null : since);
-    return state ? displayState(state, device.profile || 'default', false, JSON.parse(device.appearance || '{}')) : { unchanged: true };
+    const { appearance } = this.preferences.appearance(device.room, JSON.parse(device.appearance || '{}'));
+    const state = this.read(Object.keys(appearance).length || device.appearance ? null : since);
+    return state ? displayState(state, device.profile || 'default', false, appearance) : { unchanged: true };
   }
 
   updateDevices(ids, change) {
@@ -418,47 +507,54 @@ export const householdService = Base => class extends Base {
     const now = Date.now();
     return this.ctx.storage.transactionSync(() => {
       if (change.type === 'assign' && !this.read().displays.some(({ id }) => id === change.profileId)) return { missingProfile: true };
-      return { results: ids.map((id) => {
+      const token = crypto.randomUUID();
+      const photoTargets = change.content?.kind === 'photo' ? new Map(this.listDevices().map(device => [device.id, device.kidsMode])) : null;
+      const copyDevices = change.type === 'copy' ? this.listDevices() : null;
+      const photos = photoTargets ? this.read().photos : [];
+      const results = ids.map((id) => {
         const device = sql.exec(`SELECT s.profile_id AS profile FROM display_devices d LEFT JOIN display_device_settings s ON d.id = s.device_id WHERE d.id = ? AND revoked = 0 AND expires > ?
           AND (connected = 1 OR pair_until > ?)`, id, Math.floor(now / 1000), Math.floor(now / 1000)).toArray()[0];
         if (!device) return { id, status: 'unavailable' };
-        if (change.kind === 'view' && customTarget(change.value)) {
+        if (copyDevices) return copyDeviceSettings(this, sql, id, change, copyDevices);
+        if (change.kind === 'view' && change.value !== 'rotation') {
           const profile = this.read().displays.find(item => item.id === (device.profile || 'default'));
-          const allowed = packageBoards(profile).some(board => board.id === change.value || board.widgets.some(widget => widget.id === change.value));
+          const allowed = availableBoardTarget(profile, change.value);
           if (!allowed) return { id, status: 'unavailable' };
         }
         if (change.type === 'assign') {
           sql.exec(`INSERT INTO display_device_settings (device_id, profile_id) VALUES (?, ?)
             ON CONFLICT (device_id) DO UPDATE SET profile_id = excluded.profile_id`, id, change.profileId);
         } else if (change.type === 'appearance') {
-          sql.exec(`INSERT INTO device_appearance(device_id, revision, settings) VALUES (?,1,?)
-            ON CONFLICT(device_id) DO UPDATE SET revision=revision+1, settings=json_patch(settings, excluded.settings)`,
-            id, JSON.stringify(change.settings));
+          sql.exec(`INSERT INTO device_appearance(device_id, revision, settings) VALUES (?,1,json_patch('{}',?))
+            ON CONFLICT(device_id) DO UPDATE SET revision=revision+1, settings=json_patch(settings, ?)`,
+            id, JSON.stringify(change.settings), JSON.stringify(change.settings));
         } else if (change.type === 'edit') {
           sql.exec('UPDATE display_devices SET name = ? WHERE id = ?', change.name, id);
           sql.exec(`INSERT INTO display_device_settings (device_id, room) VALUES (?, ?)
             ON CONFLICT (device_id) DO UPDATE SET room = excluded.room`, id, change.room);
+          sql.exec("INSERT INTO device_appearance VALUES (?,1,'{}') ON CONFLICT(device_id) DO UPDATE SET revision=revision+1", id);
         } else {
-          sql.exec(`INSERT INTO display_device_actions (device_id, kind, id, value, expires) VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT (device_id, kind) DO UPDATE SET id = excluded.id, value = excluded.value,
-            expires = excluded.expires, status = 'pending'`, id, change.kind, crypto.randomUUID(), change.value, now + change.minutes * 60_000);
+          return applyFleetCommand(sql, id, change, now, token, {kidsMode:photoTargets?.get(id), photos});
         }
-        this.notifyDisplays();
-        return { id, status: change.type === 'action' ? 'pending' : 'saved' };
-      }) };
+        return { id, status:'saved' };
+      });
+      if (results.some(result => result.status !== 'unavailable')) this.notifyDisplays();
+      return {results};
     });
   }
 
   syncDisplay(id, report) {
     const sql = this.ctx.storage.sql;
     const now = Date.now();
-    const device = sql.exec(`SELECT s.profile_id AS profileId, a.settings AS appearance, a.revision AS appearanceRevision FROM display_devices d
+    const device = sql.exec(`SELECT s.room, s.profile_id AS profileId, a.settings AS appearance, a.revision AS appearanceRevision FROM display_devices d
       LEFT JOIN device_appearance a ON a.device_id = d.id
       LEFT JOIN display_device_settings s ON s.device_id = d.id
       WHERE d.id = ? AND d.connected = 1 AND d.revoked = 0 AND d.expires > ?`, id, Math.floor(now / 1000)).toArray()[0];
     if (!device) return null;
 
+    recordHealth(sql, id, report, now);
     const profile = device.profileId || (this.read().displays.some(({ id }) => id === report.bookmark) ? report.bookmark : 'default');
+    if (report.view && !availableBoardTarget(this.read().displays.find(p => p.id === profile), report.view)) report.view = null;
     sql.exec(`INSERT INTO display_device_settings (device_id, profile_id, last_seen, build, reported_mode, reported_view)
       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (device_id) DO UPDATE SET profile_id = excluded.profile_id,
       last_seen = excluded.last_seen, build = COALESCE(excluded.build, display_device_settings.build),
@@ -475,11 +571,16 @@ export const householdService = Base => class extends Base {
     }
     const actions = sql.exec(`SELECT kind, id, value, expires FROM display_device_actions
       WHERE device_id = ? AND expires > ? AND (status = 'pending' OR (status = 'applied' AND kind != 'reload')) ORDER BY kind`, id, now).toArray();
-    const photoOverride = actions.some(({ kind, value }) => kind === 'view' && value === 'photos');
+    const photoOverride = false;
     const appearanceRevision = device.appearanceRevision || 0;
-    const since = report.profile === profile && report.photoOverride === photoOverride && report.appearanceRevision === appearanceRevision ? report.since : null;
+    const since = report.profile === profile && report.photoOverride === photoOverride && report.appearanceRevision === appearanceRevision && !actions.some(action => action.kind === 'sync' && action.id && !report.receipts.some(receipt => receipt.id === action.id)) ? report.since : null;
     const state = this.read(since);
-    return { ...(state ? displayState(state, profile, photoOverride, JSON.parse(device.appearance || '{}')) : { unchanged: true }), actions, appearanceRevision, photoOverride, canCheck: true, deviceId: id };
+    const appearance = this.preferences.appearance(device.room, JSON.parse(device.appearance || '{}')).appearance;
+    if (this.ctx.storage.sql.exec('SELECT 1 FROM presence_uses LIMIT 1').toArray().length) {
+      const current = state || this.read();
+      actions.push(...this.preferences.displayPresence(id, current.displays.find(p => p.id === profile), current.people));
+    }
+    return { ...(state ? displayState(state, profile, photoOverride, appearance) : { unchanged: true }), actions:renderMoments(actions, () => state || this.read(), appearance, profile), appearanceRevision, photoOverride, canCheck: true, deviceId: id };
   }
 
   read(since) {
@@ -504,6 +605,15 @@ export const householdService = Base => class extends Base {
       for (const name of collections) stored[name] = candidate[name];
       stored.tasks = changes.tasks;
       stored.events = changes.events;
+      const people = new Set(stored.people.map(person => person.id));
+      for (const {id} of this.read().people) {
+        if (people.has(id)) continue;
+        sql.exec('DELETE FROM member_presence WHERE person=?', id);
+        sql.exec('DELETE FROM presence_uses WHERE person=?', id);
+        sql.exec('DELETE FROM presence_arrivals WHERE person=?', id);
+        this.members.remove(id);
+      }
+      cleanBoardReferences(sql, stored);
       sql.exec('INSERT OR REPLACE INTO household (id, revision, data) VALUES (1, ?, ?)', stored.revision, JSON.stringify(stored));
       this.notifyDisplays();
       return stored;
@@ -536,7 +646,7 @@ export default {
         const household = env.HOUSEHOLD.getByName('home');
         const enrolling = body?.action === 'enroll';
         if (enrolling && isMember(request)) return send(403, { error: 'Use the household operator code to enroll a member.' });
-        if (!env.PLANNER_CODE || (enrolling && !await hasPlannerSession(request, env.PLANNER_CODE))) return send(401, { error: 'Unlock Planner first.' });
+        if (!env.PLANNER_CODE || (enrolling && !await hasPlannerSession(request, env))) return send(401, { error: 'Unlock Planner first.' });
         const code = enrolling ? crypto.randomUUID().replaceAll('-', '') : body?.code;
         if (!validMemberCode(code)) return send(401, { error: 'Check your member code.' });
         const token = await memberKey(code);
@@ -552,22 +662,64 @@ export default {
         return send(200, { unlocked: false }, { 'Set-Cookie': cookie('planner', '', 0) });
       }
 
+      if (['appearance-presets', 'presence', 'presence-network'].includes(action) && ['GET', 'POST'].includes(method)) {
+        if (!await hasPlannerSession(request, env)) return send(401, { error: 'Unlock Companion first.' });
+        const household = env.HOUSEHOLD.getByName('home');
+        const token = sessionCookie(request, 'planner').split('~')[1];
+        const member = token ? await household.memberFor(await memberKey(token)) : '';
+        if (token && !member) return send(403, { error: 'Sign in with an active member account.' });
+        if (action === 'presence-network') {
+          if (!member || method !== 'GET') return send(403, { error: 'Use a member account to check your home network.' });
+          const peer = env.localEvents ? request.headers.get('X-Home-Display-Peer') : request.cf && request.headers.get('CF-Connecting-IP');
+          if (!peer) return send(503, { error: 'The service cannot identify this network. Use a manual check-in.' });
+          const address = peer.replace(/^::ffff:/, '');
+          const network = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address) ? address.split('.').slice(0, 3).join('.') : address;
+          return send(200, { network: await signature(env.PLANNER_CODE, 'presence-network-' + member, network) });
+        }
+        if (action === 'appearance-presets' && member) return send(403, { error: 'Household settings require operator access.' });
+        const input = method === 'POST' ? await readJson(request, 2048) : null;
+        if (method === 'POST' && (!input || typeof input !== 'object' || Array.isArray(input))) return send(400, { error: 'Check your settings.' });
+        if (action === 'presence') {
+          const result = await household.householdPresence(member, input);
+          return send(result.status, result.body);
+        }
+        const presets = await household.householdPresets(input);
+        return presets ? send(200, { presets }) : send(400, { error: 'Check the room and setting.' });
+      }
       if (action === 'todoist-accounts' && ['GET', 'POST', 'DELETE'].includes(method)) {
-        if (!await hasPlannerSession(request, env.PLANNER_CODE)) return send(401, { error: 'Unlock Planner to manage accounts.' });
+        if (!await hasPlannerSession(request, env)) return send(401, { error: 'Unlock Planner to manage accounts.' });
         if (isMember(request) && method !== 'GET') return send(403, { error: 'Use the household operator code to manage connections.' });
         const input = method === 'GET' ? {} : await readJson(request, 4096);
         const result = await env.HOUSEHOLD.getByName('home').manageTodoist(method, input, url.origin, sessionCookie(request, 'planner'));
         return send(result.status, result.body);
       }
+      if (action === 'guest-wifi' && ['GET','POST','DELETE'].includes(method)) {
+        const household = env.HOUSEHOLD.getByName('home');
+        const target = url.searchParams.get('device');
+        if (method === 'GET' && !target) {
+          const id = await displayDeviceId(request,env.DISPLAY_CODE);
+          if (!id) return send(401,{error:'Pair this display first.'});
+          if (url.searchParams.get('expected')!==id) return send(403,{error:'Choose the paired display.'});
+          const result = await household.guestWifi(id,'read');
+          return result ? send(200,result) : send(403,{error:'Display access has expired.'});
+        }
+        if (!await hasPlannerSession(request, env)) return send(401,{error:'Unlock Companion first.'});
+        if (isMember(request)) return send(403,{error:'Only the household operator can share a guest network.'});
+        if (!validDeviceId(target)) return send(400,{error:'Choose a paired display.'});
+        const input = method === 'POST' ? await readJson(request,1024) : null;
+        if (method==='POST' && !validGuestNetwork(input)) return send(400,{error:'Check the guest network name and password.'});
+        const result = await household.guestWifi(target,method,input);
+        return result ? send(200,result) : send(404,{error:'The display is no longer paired.'});
+      }
       if (action === 'widget-tasks' && method === 'GET') {
-        const planner = await hasPlannerSession(request, env.PLANNER_CODE);
+        const planner = await hasPlannerSession(request, env);
         const device = planner ? null : await displayDeviceId(request, env.DISPLAY_CODE);
         if (!planner && !device) return send(401, { error: 'Pair this display or unlock Planner.' });
         const result = await env.HOUSEHOLD.getByName('home').widgetTasks(url.searchParams.get('screen'), url.searchParams.get('widget'), device);
         return send(result.status, result.body);
       }
       if (action === 'devices' && ['GET', 'POST', 'DELETE'].includes(method)) {
-        if (!await hasPlannerSession(request, env.PLANNER_CODE)) return send(401, { error: 'Unlock Planner to manage devices.' });
+        if (!await hasPlannerSession(request, env)) return send(401, { error: 'Unlock Planner to manage devices.' });
         if (isMember(request) && method !== 'GET') return send(403, { error: 'Device controls require the household operator code.' });
         if (method === 'GET') {
           const devices = await env.HOUSEHOLD.getByName('home').listDevices();
@@ -590,13 +742,13 @@ export default {
       }
 
       if (action === 'display-preview' && method === 'GET') {
-        if (!await hasPlannerSession(request, env.PLANNER_CODE)) return send(401, { error: 'Unlock Companion to preview a device.' });
+        if (!await hasPlannerSession(request, env)) return send(401, { error: 'Unlock Companion to preview a device.' });
         const snapshot = await env.HOUSEHOLD.getByName('home').previewDevice(url.searchParams.get('device'));
         return snapshot ? send(200, { ...snapshot, transport }) : send(404, { error: 'This display has been removed.' });
       }
       if (action === 'display-events' && method === 'GET' && env.localEvents) {
         if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return send(403, { error: 'Open Home Display directly.' });
-        if (!await hasPlannerSession(request, env.PLANNER_CODE)) {
+        if (!await hasPlannerSession(request, env)) {
           const id = await displayDeviceId(request, env.DISPLAY_CODE);
           if (!id || !await env.HOUSEHOLD.getByName('home').readDisplay(id, '-1')) return send(401, { error: 'Pair this device first.' });
         }
@@ -604,7 +756,7 @@ export default {
       }
       if (action === 'display-live' && method === 'GET' && request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
         if (request.headers.get('Origin') !== url.origin) return send(403, { error: 'Open Home Display directly.' });
-        if (!await hasPlannerSession(request, env.PLANNER_CODE)) {
+        if (!await hasPlannerSession(request, env)) {
           const id = await displayDeviceId(request, env.DISPLAY_CODE);
           if (!id || !await env.HOUSEHOLD.getByName('home').readDisplay(id, '-1')) return send(401, { error: 'Pair this device first.' });
         }
@@ -624,7 +776,7 @@ export default {
         if (id) {
           const board = await household.syncDisplay(id, report);
           if (board) return send(200, { ...board, transport });
-        } else if (await hasPlannerSession(request, env.PLANNER_CODE)) {
+        } else if (await hasPlannerSession(request, env)) {
           const state = await household.read(report.since);
           return send(200, state ? { ...displayState(state, report.bookmark), transport } : { unchanged: true });
         }
@@ -635,7 +787,7 @@ export default {
         const household = env.HOUSEHOLD.getByName('home');
         const since = url.searchParams.get('since');
         const screen = url.searchParams.get('screen') || 'default';
-        if (await hasPlannerSession(request, env.PLANNER_CODE)) {
+        if (await hasPlannerSession(request, env)) {
           const state = await household.read(since);
           return send(200, state ? { ...displayState(state, screen), transport } : { unchanged: true });
         }
@@ -644,12 +796,13 @@ export default {
         return board ? send(200, board) : send(401, { error: 'Pair this device to see household updates.' });
       }
       if (action === 'planner' && (method === 'GET' || method === 'PUT')) {
-        if (!await hasPlannerSession(request, env.PLANNER_CODE)) {
+        if (!await hasPlannerSession(request, env)) {
           return send(401, { error: 'Unlock Planner to continue.' });
         }
         const household = env.HOUSEHOLD.getByName('home');
         const token = sessionCookie(request, 'planner').split('~')[1];
         const member = token ? await household.memberFor(await memberKey(token)) : '';
+        if (token && !member) return send(403, { error: 'This member is no longer enrolled.' });
         if (method === 'GET') {
           const since = url.searchParams.get('member') === member ? url.searchParams.get('since') : null;
           const state = await household.read(since);

@@ -1,16 +1,10 @@
+import { validSchedule } from './fleet-scenes.js';
 import { validFamilyTiles } from './family-tiles.js';
-import { validCustomViews } from './widget-catalog.js';
+import { validCustomViews, validWidgetLibrary } from './widget-catalog.js';
 
 import { defaultTheme, findTheme } from './themes.js';
 
-export const viewOptions = [
-  ['family', 'Family hub'], ['today', 'Today'], ['tasks', 'Tasks due'], ['photos', 'Photo frame'],
-];
-
-export const widgetOptions = [
-  ['clock', 'Clock'], ['current', 'Current weather'],
-  ['event', 'Next family event'], ['forecast', 'Upcoming weather'],
-];
+export const viewOptions = [['family', 'Family hub']];
 
 export const rotationOptions = [10, 15, 25, 45, 60, 300, 600];
 export const sleepColors = { red: '#e85757', amber: '#e4a34d' };
@@ -20,10 +14,9 @@ export const actionDurations = [15, 30, 60, 120];
 export const actionModes = ['sleep', 'wake', 'schedule'];
 
 export const defaultScreen = {
-  layoutRevision: 2,
+  layoutRevision: 3,
   id: 'default',
   name: 'Default display',
-  widgets: ['clock', 'current', 'event', 'forecast'],
   views: ['family'],
   seconds: 25,
   large: false,
@@ -37,10 +30,15 @@ export const defaultScreen = {
 
 export function upgradeScreenLayout(screen) {
   if (screen.layoutRevision === defaultScreen.layoutRevision) return screen;
+  const { widgets, customViews: oldViews, familyTiles, ...settings } = screen;
+  const customViews = (oldViews || []).filter(view => view?.layout === 'slots');
+  const supported = new Set(['family', ...customViews.map(view => view.id)]);
+  const views = [...new Set((screen.views || []).filter(id => supported.has(id)))];
   const sleep = screen.sleep || defaultSleep;
-  return { ...screen, layoutRevision: defaultScreen.layoutRevision, views: ['family'], theme: defaultScreen.theme,
-    sleep: sleep.dimness === 65 && sleep.color === 'red' ? { ...sleep, dimness: defaultSleep.dimness } : sleep,
-  };
+  return { ...settings, layoutRevision: defaultScreen.layoutRevision,
+    ...(customViews.length && { customViews }), views: views.length ? views : ['family'],
+    theme: settings.theme || defaultScreen.theme,
+    sleep: screen.layoutRevision === undefined && sleep.dimness === 65 && sleep.color === 'red' ? { ...sleep, dimness: 0 } : sleep };
 }
 
 export function validSleep(sleep) {
@@ -86,16 +84,21 @@ function validTimeZone(timeZone) {
 }
 
 export function validScreen(screen) {
-  return Boolean(screen && isDisplayId(screen.id)
+  return Boolean(screen && screen.layoutRevision === defaultScreen.layoutRevision && screen.widgets === undefined && isDisplayId(screen.id)
     && typeof screen.name === 'string' && screen.name.trim().length > 0 && screen.name.length <= 80
+    && validWidgetLibrary(screen.widgetLibrary)
     && (screen.customViews === undefined || validCustomViews(screen.customViews))
     && validFamilyTiles(screen.familyTiles, screen.customViews)
-    && validOptions(screen.views, [...viewOptions, ...(screen.customViews || []).map(view => [view.id, view.name])]) && validOptions(screen.widgets, widgetOptions)
+    && validOptions(screen.views, [...viewOptions, ...(screen.customViews || []).map(view => [view.id, view.name])])
+    && (screen.kidsMode === undefined || typeof screen.kidsMode === 'boolean')
+    && (screen.schedule === undefined || validSchedule(screen.schedule))
     && (screen.brightness === undefined || Number.isInteger(screen.brightness) && screen.brightness >= 10 && screen.brightness <= 100)
     && rotationOptions.includes(screen.seconds) && typeof screen.large === 'boolean'
     && (screen.theme === undefined || findTheme(screen.theme))
     && (screen.touch === undefined || ['full', 'view', 'off'].includes(screen.touch))
     && (screen.burnIn === undefined || typeof screen.burnIn === 'boolean')
+    && (screen.temperatureUnit === undefined || ['C', 'F'].includes(screen.temperatureUnit))
+    && (screen.locale === undefined || ['en-IN', 'en-GB', 'en-US'].includes(screen.locale))
     && validLocation(screen.location) && validTimeZone(screen.timeZone)
     && (screen.keepAwake === undefined || typeof screen.keepAwake === 'boolean')
     && (screen.clockFormat === undefined || clockFormats.includes(screen.clockFormat))
@@ -104,4 +107,8 @@ export function validScreen(screen) {
 
 export function displayPath(id) {
   return id === 'default' ? '/' : '/?display=' + encodeURIComponent(id);
+}
+
+export function sharedDisplayPhoto(photo) {
+  return photo.visibility !== 'private' && photo.showOnDisplay !== false;
 }

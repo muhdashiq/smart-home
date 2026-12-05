@@ -3,8 +3,9 @@ import { Checklist } from '../../FamilyHub';
 
 export default function ListWidget({ board, settings, widget, now, timeZone, screenId, canCheck, stale, deviceId }) {
   const listId = widget.listId;
-  const rows = board.sharedItems.filter(item => !listId || item.listId === listId);
-  const title = listId ? rows[0]?.listTitle || 'Shared list' : 'Shared lists';
+  const rows = board.sharedItems.filter(item => (!listId || item.listId === listId) && (!widget.personId || item.personId === widget.personId));
+  const owner = board.people.find(person=>person.id===widget.personId);
+  const title = owner ? owner.name + ' · List' : listId ? rows[0]?.listTitle || 'Shared list' : 'Shared lists';
   const person = id => board.people.find(row => row.id === id)?.name || '';
   if (settings.sort === 'Due date') rows.sort((a,b) => (a.due || '9999').localeCompare(b.due || '9999'));
   if (settings.sort === 'Assignee') rows.sort((a,b) => person(a.personId).localeCompare(person(b.personId)));

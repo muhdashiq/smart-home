@@ -24,9 +24,10 @@ function solarTheme(location) {
 export default function useTheme(id, location) {
   useLayoutEffect(() => {
     const root = document.documentElement;
+    const auto = id === 'auto' || Boolean(findTheme(id)?.alternate && findTheme(id).alternate !== 'none');
     function update() {
       const current = id === 'auto' ? solarTheme(location) : id;
-      const theme = findTheme(current) || findTheme(defaultTheme);
+      const theme = findTheme(current, auto && solarTheme(location) === 'midnight') || findTheme(defaultTheme);
       const tokens = themeStyle(theme);
       root.style.colorScheme = theme.mode;
       for (const [key, value] of Object.entries(tokens)) {
@@ -34,7 +35,7 @@ export default function useTheme(id, location) {
       }
     }
     update();
-    const timer = id === 'auto' ? window.setInterval(update, 60000) : null;
+    const timer = auto ? window.setInterval(update, 60000) : null;
     return () => {
       window.clearInterval(timer);
       root.style.colorScheme = '';

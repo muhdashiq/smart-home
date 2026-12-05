@@ -1,0 +1,29 @@
+{
+  "packageId": "home-display/groceries",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Groceries",
+  "sizes": [
+    "S",
+    "M",
+    "L",
+    "W",
+    "XL",
+    "F"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [
+    "shopping"
+  ],
+  "settings": {},
+  "description": "Read the grocery list shared with the display.",
+  "source": "Shared household groceries"
+}

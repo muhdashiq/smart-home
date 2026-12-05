@@ -1,0 +1,24 @@
+{
+  "packageId": "home-display/word",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Word of the day",
+  "sizes": [
+    "S",
+    "M",
+    "W"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [],
+  "settings": {},
+  "description": "Word, meaning, example.",
+  "source": "Rotating vocabulary collection"
+}

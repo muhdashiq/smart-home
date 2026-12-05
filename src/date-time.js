@@ -1,11 +1,12 @@
 import { householdDate } from './household.js';
 
-const LOCALE = 'en-IN';
+
 export function format(date, timeZone, options) {
+  const locale = (typeof document !== 'undefined' && document.documentElement.dataset.displayLocale) || 'en-IN';
   try {
-    return new Intl.DateTimeFormat(LOCALE, { ...options, timeZone }).format(date);
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(date);
   } catch {
-    return new Intl.DateTimeFormat(LOCALE, options).format(date);
+    return new Intl.DateTimeFormat(locale, options).format(date);
   }
 }
 

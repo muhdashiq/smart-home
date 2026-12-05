@@ -1,0 +1,13 @@
+.house-settings { max-width: 42rem; margin-inline: auto; padding: 0 1rem 5rem; color: #1b1f1d; }
+.house-settings > header { display:flex; align-items:center; gap:.75rem; margin:1rem 0; }
+.house-settings > header h1 { font:600 1.65rem Sora, sans-serif; margin:0; }
+.house-settings button, .house-settings select, .house-settings input { font:inherit; }
+.house-settings button, .house-settings select { border:1px solid #cbd2ca; border-radius:.75rem; background:white; color:inherit; padding:.65rem .85rem; min-height:44px; }
+.house-settings fieldset { border:0; border-radius:1rem; background:white; padding:1rem; margin: .75rem 0; }
+.house-settings label, .personalize-theme label { display:flex; align-items:center; justify-content:space-between; gap:.6rem; flex-wrap:wrap; padding:.55rem 0; }
+.house-settings ul { list-style:none; padding:0 1rem; background:white; border-radius:1rem; }
+.house-settings li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; padding:.85rem 0; }
+.house-settings li+li { border-top:1px solid #e6eae3; }
+.house-settings small { display:block; margin:.65rem 0; }
+.pref-actions { display:flex; gap:.5rem; flex-wrap:wrap; margin:.7rem 0; }
+.house-settings button.primary { background:#1b1f1d; color:white; }

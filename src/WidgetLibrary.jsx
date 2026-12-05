@@ -3,6 +3,7 @@ import { allowedSizes, compatibleModes, newWidget, widgetCatalog } from './widge
 import { dimensions } from './board-layout';
 import { searchWidgets } from './widget-search';
 import { SampleTile } from './DraftPreview';
+import { LibraryBrowse, usedPackages } from './LibraryBrowse';
 import WidgetSheet, { SheetIcon } from './WidgetSheet';
 
 const core = ['clock','calendar','list'];
@@ -23,17 +24,33 @@ function ClockSample({mode}) {
   return <span>9:41</span>;
 }
 
-export default function WidgetLibrary({viewName,onAdd,onBack,fits=()=>true,lists=[]}) {
+export default function WidgetLibrary({viewName,onAdd,onBack,fits=()=>true,lists=[],profile,onLibraryChange,slotSize,addLabel,busy=false,notice}) {
   const [query,setQuery] = useState('');
+  const [tab,setTab] = useState('Discover');
+  const [sizeFilter,setSizeFilter] = useState('');
   const input = useRef(null);
-  function choose(type) {
+  const library = profile?.widgetLibrary || {};
+  const counts = usedPackages(profile);
+  function choose(type,settings) {
     const item = newWidget(type);
-    const size = allowedSizes(item).find(size=>fits({...item,size}));
+    if (settings) item.settings=settings;
+    if (type==='calendar' && (slotSize || sizeFilter)==='S') item.settings={mode:'Date'};
+    const published = allowedSizes(item);
+    const standard = [...published.filter(key=>sizes.includes(key)),...published.filter(key=>!sizes.includes(key))];
+    const size = standard.find(size=>(!sizeFilter || size===sizeFilter) && fits({...item,size}));
     return {...item,size:size || item.size};
   }
-  const [instance,setInstance] = useState(()=>choose('clock'));
+  function fitsType(type) {
+    const size = slotSize || sizeFilter;
+    if (!size) return true;
+    const item = {type,settings:type==='calendar' && size==='S' ? {mode:'Date'} : undefined};
+    return allowedSizes(item).includes(size) && fits({...item,size});
+  }
+  const [instance,setInstance] = useState(()=>fitsType('clock') ? choose('clock') : null);
+  function select(type,settings) { setInstance(choose(type,settings)); }
+  function navigate(value) { setTab(value);setInstance(null);setQuery(''); }
   const selected = instance?.type;
-  const entries = searchWidgets(widgetCatalog,query);
+  const entries = searchWidgets(widgetCatalog,query).filter(([type])=>fitsType(type));
   const groups = [
     ['First-party',core.map(type=>entries.find(([key])=>key===type)).filter(Boolean)],
     ['More widgets',entries.filter(([key])=>!core.includes(key))],
@@ -50,12 +67,19 @@ export default function WidgetLibrary({viewName,onAdd,onBack,fits=()=>true,lists
     setInstance(next);
   }
   return <WidgetSheet title="Add widget" className="widget-picker" onBack={onBack}>
+    {notice && <div role="status" className="library-save-note">{notice}</div>}
     <div className="ws-catalog"><label className="ws-search"><SheetIcon name="Search" size={18}/><input ref={input} type="search"
       placeholder="Search widgets" aria-label="Search widgets" value={query} onChange={e=>{setQuery(e.target.value);setInstance(null);}}/></label>
-      <div className="ws-catalog-scroll">{groups.map(([label,items])=>items.length>0 && <section key={label}><h3>{label}</h3>
+      <nav aria-label="Widget library" className="library-nav">{['Discover','Categories','Collections','Installed','Updates'].map(key=>
+        <button type="button" key={key} aria-pressed={tab===key} onClick={()=>navigate(key)}>{key}</button>)}</nav>
+      <div className="ws-catalog-scroll">{tab==='Discover' ? <>
+      {!slotSize && <label className="library-size">Size filter<select value={sizeFilter} onChange={e=>{setSizeFilter(e.target.value);setInstance(null);}}>
+        <option value="">All sizes</option>{sizes.map(size=><option key={size}>{size}</option>)}</select></label>}
+      {groups.map(([label,items])=>items.length>0 && <section key={label}><h3>{label}</h3>
         {items.map(([type,definition])=><button type="button" key={type} data-widget-type={type} aria-pressed={type===selected} onClick={()=>setInstance(choose(type))}>
           <i><SheetIcon name={type}/></i><span><strong>{definition.title}</strong><small>{descriptions[type] || definition.description}</small></span></button>)}</section>)}
         {!entries.length && <div><p role="status">No widgets match your search.</p><button type="button" onClick={()=>{setQuery('');input.current.focus();}}>Clear search</button></div>}
+      </> : <LibraryBrowse key={tab} {...{tab,profile,library,counts,onLibraryChange,select,fitsType,query,busy}}/>}
       </div></div>
     {spec && <div className="ws-picker-sheet"><span className="ws-grip"/>
       <header><h3>{spec.title}</h3><small>{oldNames[instance.size] || instance.size} · {w} × {h} grid units</small></header>
@@ -63,6 +87,9 @@ export default function WidgetLibrary({viewName,onAdd,onBack,fits=()=>true,lists
         {selected==='clock' ? <div style={{width:w*26,height:h*26,'--face-px':({S:17,M:34,L:40,W:34,F:72})[instance.size]+'px'}}><ClockSample mode={mode}/></div>
           : <SampleTile type={selected} instance={instance}/>}
       </div>
+      <p className="library-detail-meta">{spec.description} · {spec.source} · v{spec.version}</p>
+      {onLibraryChange && !library[selected] && <button type="button" className="library-install" disabled={busy}
+        onClick={()=>onLibraryChange({...library,[selected]:spec.version})}>Install in this profile</button>}
       <fieldset><legend>Size</legend><div className="ws-sizes">{sizes.map((label,index)=>{
         const size=possible[index];
         return <button type="button" key={label} disabled={!size || !fits({...instance,size})}
@@ -75,7 +102,7 @@ export default function WidgetLibrary({viewName,onAdd,onBack,fits=()=>true,lists
       {selected==='list' && <label className="ws-list">Shared list<select value={instance.listId || ''} onChange={event=>setInstance({...instance,listId:event.target.value || undefined})}>
         <option value="">All shared lists</option>{lists.filter(list=>list.visibility==='family').map(list=><option key={list.id} value={list.id}>{list.title}</option>)}</select></label>}
       {!fits(instance) && <p role="status">This widget needs more room on the board.</p>}
-      <button type="button" className="ws-add" disabled={!fits(instance)} onClick={()=>onAdd(instance)}>Add to {viewName}</button>
+      <button type="button" className="ws-add" disabled={busy || !fits(instance)} onClick={()=>onAdd(instance)}>{addLabel || 'Add to '+viewName}</button>
     </div>}
   </WidgetSheet>;
 }

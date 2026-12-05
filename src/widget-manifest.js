@@ -1,7 +1,7 @@
 export const hostApiVersion = 1;
 const sizes = ['compact', 'wide', 'full', 'S', 'M', 'L', 'W', 'XL', 'F'];
 const motions = ['none', 'fade', 'slide'];
-const capabilities = ['weather', 'tasks', 'people', 'photos', 'events', 'sharedItems'];
+const capabilities = ['weather', 'tasks', 'people', 'photos', 'events', 'sharedItems', 'completedSharedItems', 'shopping'];
 
 function record(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -40,6 +40,7 @@ export function validateManifest(manifest) {
 }
 
 function validField(field) {
+  if (field.type === 'text') return Number.isInteger(field.maxLength) && field.maxLength >= 1 && field.maxLength <= 500 && validValue(field, field.default);
   if (field.type === 'boolean') return typeof field.default === 'boolean';
   if (!list(field.options, item => typeof item === 'string' && item.length > 0 && item.length <= 80)) return false;
   if (field.type === 'choiceList') return Number.isInteger(field.maxItems) && field.maxItems > 0
@@ -48,6 +49,7 @@ function validField(field) {
 }
 
 function validValue(field,value) {
+  if (field.type === 'text') return typeof value === 'string' && value.length <= field.maxLength;
   if (field.type === 'boolean') return typeof value === 'boolean';
   if (field.type === 'choiceList') return list(value, item => field.options.includes(item), 0) && value.length <= field.maxItems;
   return field.options.includes(value);

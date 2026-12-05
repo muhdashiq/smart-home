@@ -141,7 +141,7 @@
   background: linear-gradient(110deg, var(--canvas), var(--raised));
 }
 .theme-options input { accent-color: var(--accent); min-height: 0; margin: 0; }
-.theme-options i { width: 12px; height: 12px; margin-left: auto; border-radius: 50%; background: var(--accent); }
+.theme-options i { width: 12px; height: 12px; margin-left: auto; border-radius: 50%; background: var(--theme-accent, var(--accent)); }
 .theme-picker summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .open-prepare { display: inline-block; color: var(--accent); padding: 10px 0; }

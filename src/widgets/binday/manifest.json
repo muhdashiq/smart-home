@@ -1,0 +1,47 @@
+{
+  "packageId": "home-display/binday",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Bin day",
+  "sizes": [
+    "S",
+    "M"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [],
+  "settings": {
+    "label": {
+      "type": "text",
+      "label": "Bin or collection",
+      "maxLength": 60,
+      "default": "Waste collection"
+    },
+    "first": {
+      "type": "text",
+      "label": "First collection date (YYYY-MM-DD)",
+      "maxLength": 10,
+      "default": ""
+    },
+    "frequency": {
+      "type": "choice",
+      "label": "Repeats every",
+      "options": [
+        "1 week",
+        "2 weeks",
+        "3 weeks",
+        "4 weeks"
+      ],
+      "default": "1 week"
+    }
+  },
+  "description": "Next collection and bin.",
+  "source": "Household collection schedule"
+}

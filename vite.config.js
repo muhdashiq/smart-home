@@ -10,8 +10,13 @@ function companionDirectory() {
   function configure(server) {
     server.middlewares.use((req, res, next) => {
       const url = new URL(req.url, 'http://localhost');
-      if (url.pathname !== '/planner' || !['GET', 'HEAD'].includes(req.method)) return next();
-      res.writeHead(308, { Location: '/planner/' + url.search });
+      if (!['GET', 'HEAD'].includes(req.method)) return next();
+      if (url.pathname === '/screens/') {
+        req.url = '/screens/index.html' + url.search;
+        return next();
+      }
+      if (!['/planner', '/screens'].includes(url.pathname)) return next();
+      res.writeHead(308, { Location: url.pathname + '/' + url.search });
       res.end();
     });
   }

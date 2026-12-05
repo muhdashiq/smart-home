@@ -1,0 +1,69 @@
+{
+  "packageId": "home-display/mealplan",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "title": "Meal plan",
+  "sizes": [
+    "M",
+    "L",
+    "XL"
+  ],
+  "intervals": [
+    60
+  ],
+  "motions": [
+    "none"
+  ],
+  "capabilities": [
+    "events"
+  ],
+  "settings": {
+    "monday": {
+      "type": "text",
+      "label": "Monday dinner and cook",
+      "maxLength": 100,
+      "default": ""
+    },
+    "tuesday": {
+      "type": "text",
+      "label": "Tuesday dinner and cook",
+      "maxLength": 100,
+      "default": ""
+    },
+    "wednesday": {
+      "type": "text",
+      "label": "Wednesday dinner and cook",
+      "maxLength": 100,
+      "default": ""
+    },
+    "thursday": {
+      "type": "text",
+      "label": "Thursday dinner and cook",
+      "maxLength": 100,
+      "default": ""
+    },
+    "friday": {
+      "type": "text",
+      "label": "Friday dinner and cook",
+      "maxLength": 100,
+      "default": ""
+    },
+    "saturday": {
+      "type": "text",
+      "label": "Saturday dinner and cook",
+      "maxLength": 100,
+      "default": ""
+    },
+    "sunday": {
+      "type": "text",
+      "label": "Sunday dinner and cook",
+      "maxLength": 100,
+      "default": ""
+    }
+  },
+  "description": "Dinners and who cooks.",
+  "source": "Weekly board menu and shared meal events"
+}

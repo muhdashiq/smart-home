@@ -78,10 +78,10 @@ export async function testTvPairingRecovery({ browserCommand, command, evaluate,
     await tv.send('Network.setBlockedURLs', { urls: [] });
     const recoveryCode = await readCode();
     await phone.send('Page.navigate', { url: origin + '/planner/#scan' });
-    await approve(recoveryCode, 'Recovered TV', 'template-focus');
-    await tv.until("document.querySelector('.custom-view h1')?.textContent === 'Focus'", 'newly assigned board on the same TV tab');
+    await approve(recoveryCode, 'Recovered TV', 'template-morning-brief');
+    await tv.until("document.querySelector('.custom-view h1')?.textContent === 'Morning brief'", 'newly assigned board on the same TV tab');
     assert.equal(await tv.read("!!document.querySelector('.pair-welcome, .sleep-display, .family-hub')"), false);
-    console.log('Chrome kept the TV open through night mode, Companion removal, a failed pairing request, automatic retry, manual-code re-pairing, and the new Focus board.');
+    console.log('Chrome kept the TV open through night mode, Companion removal, a failed pairing request, automatic retry, manual-code re-pairing, and the new Morning brief board.');
   } finally {
     for (const browserContextId of contexts) await browserCommand('Target.disposeBrowserContext', { browserContextId });
   }
