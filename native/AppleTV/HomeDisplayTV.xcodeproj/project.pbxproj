@@ -1,0 +1,301 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+        DF4110000000000000000001 /* Clock manifest */ = {
+            isa = PBXFileReference;
+            lastKnownFileType = text.json;
+            name = "Clock manifest";
+            path = ../../src/widgets/clock/manifest.json;
+            sourceTree = SOURCE_ROOT;
+        };
+        DF4110000000000000000002 /* Clock script */ = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.javascript;
+            name = "Clock script";
+            path = ../../src/widgets/clock/clock.js;
+            sourceTree = SOURCE_ROOT;
+        };
+        DF4110000000000000000003 /* Clock manifest in resources */ = { isa = PBXBuildFile; fileRef = DF4110000000000000000001; };
+        DF4110000000000000000004 /* Clock script in resources */ = { isa = PBXBuildFile; fileRef = DF4110000000000000000002; };
+        DF4110000000000000000005 /* Bundle Clock package */ = {
+            isa = PBXCopyFilesBuildPhase;
+            buildActionMask = 2147483647;
+            dstPath = Widgets/Clock;
+            dstSubfolderSpec = 7;
+            files = (
+                DF4110000000000000000003 /* Clock manifest in resources */,
+                DF4110000000000000000004 /* Clock script in resources */,
+            );
+            name = "Bundle Clock package";
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+		70BA58000000000000000001 /* ClockJourney.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITests/ClockJourney.swift; sourceTree = "<group>"; };
+		70BA58000000000000000002 /* ClockJourney.swift in Sources */ = { isa = PBXBuildFile; fileRef = 70BA58000000000000000001; };
+		70BA58000000000000000003 /* HomeDisplayTVUITests.xctest */ = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HomeDisplayTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		70BA58000000000000000004 /* Test Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (70BA58000000000000000002,); runOnlyForDeploymentPostprocessing = 0; };
+		70BA58000000000000000005 /* App proxy */ = { isa = PBXContainerItemProxy; containerPortal = E07A2473F99C0BA09C8A1279; proxyType = 1; remoteGlobalIDString = C4D5A09A8937E2C2EC472BAE; remoteInfo = HomeDisplayTV; };
+		70BA58000000000000000006 /* App dependency */ = { isa = PBXTargetDependency; target = C4D5A09A8937E2C2EC472BAE; targetProxy = 70BA58000000000000000005; };
+		70BA58000000000000000007 /* UI test configurations */ = { isa = XCConfigurationList; buildConfigurations = (70BA58000000000000000008, 70BA58000000000000000009,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		70BA5800000000000000000A /* HomeDisplayTVUITests */ = {
+		    isa = PBXNativeTarget;
+		    buildConfigurationList = 70BA58000000000000000007;
+		    buildPhases = (70BA58000000000000000004,);
+		    buildRules = ();
+		    dependencies = (70BA58000000000000000006,);
+		    name = HomeDisplayTVUITests;
+		    productName = HomeDisplayTVUITests;
+		    productReference = 70BA58000000000000000003;
+		    productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		70BA58000000000000000008 /* Test Debug */ = {
+		    isa = XCBuildConfiguration;
+		    name = Debug;
+		    buildSettings = {
+		        GENERATE_INFOPLIST_FILE = YES;
+		        PRODUCT_BUNDLE_IDENTIFIER = app.homedisplay.clock.uitests;
+		        PRODUCT_NAME = "$(TARGET_NAME)";
+		        SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+		        TARGETED_DEVICE_FAMILY = 3;
+		        TEST_TARGET_NAME = HomeDisplayTV;
+		    };
+		};
+		70BA58000000000000000009 /* Test Release */ = {
+		    isa = XCBuildConfiguration;
+		    name = Release;
+		    buildSettings = {
+		        GENERATE_INFOPLIST_FILE = YES;
+		        PRODUCT_BUNDLE_IDENTIFIER = app.homedisplay.clock.uitests;
+		        PRODUCT_NAME = "$(TARGET_NAME)";
+		        SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+		        TARGETED_DEVICE_FAMILY = 3;
+		        TEST_TARGET_NAME = HomeDisplayTV;
+		    };
+		};
+		AB7E866CAD945BC4740DD2F9 /* ClockRuntime.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ClockRuntime.swift;
+			sourceTree = "<group>";
+		};
+		1A75FFCECB5E1DB1170B47E4 /* ClockRuntime.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = AB7E866CAD945BC4740DD2F9 /* ClockRuntime.swift */;
+		};
+		E83D1C7F387317D6A73158C0 /* DisplayClient.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DisplayClient.swift;
+			sourceTree = "<group>";
+		};
+		86D7AB9C936B5082F7BB9D7B /* DisplayClient.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = E83D1C7F387317D6A73158C0 /* DisplayClient.swift */;
+		};
+		D3FFE04274027391FAC78059 /* NativeBoardLayout.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = NativeBoardLayout.swift;
+			sourceTree = "<group>";
+		};
+		D3FF5A14A64439BDC9CA75E5 /* NativeBoardLayout.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = D3FFE04274027391FAC78059 /* NativeBoardLayout.swift */;
+		};
+		C4BCAC3574027391FAC78059 /* DisplayContract.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DisplayContract.swift;
+			sourceTree = "<group>";
+		};
+		69D9FF14A64439BDC9CA75E5 /* DisplayContract.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = C4BCAC3574027391FAC78059 /* DisplayContract.swift */;
+		};
+		6EAB3FA73046B0A22A1C416A /* DisplayModel.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DisplayModel.swift;
+			sourceTree = "<group>";
+		};
+		4F28E9C45CB221CA683740A0 /* DisplayModel.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 6EAB3FA73046B0A22A1C416A /* DisplayModel.swift */;
+		};
+		4F28227E7C603EF0725B76CE /* HomeDisplayTV.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = HomeDisplayTV.swift;
+			sourceTree = "<group>";
+		};
+		510CE5E873FA4F885F42697F /* HomeDisplayTV.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 4F28227E7C603EF0725B76CE /* HomeDisplayTV.swift */;
+		};
+		E360844BF57B6A501899EA2B /* HomeDisplayTV.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = HomeDisplayTV.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		7B594B6DB375E1BF3F23CDD6 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		179F2225059AAC9EC2BB31FD /* Main group */ = {
+			isa = PBXGroup;
+			children = (
+				2EB56BE3C2D93CDAB0C52E67 /* Sources */,
+				DF4110000000000000000001 /* Clock manifest */,
+				DF4110000000000000000002 /* Clock script */,
+				70BA58000000000000000001 /* ClockJourney.swift */,
+				7B594B6DB375E1BF3F23CDD6 /* Info.plist */,
+				FE0A091FDBFB3E9C31B7A1BD /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		2EB56BE3C2D93CDAB0C52E67 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				AB7E866CAD945BC4740DD2F9 /* ClockRuntime.swift */,
+				E83D1C7F387317D6A73158C0 /* DisplayClient.swift */,
+				D3FFE04274027391FAC78059 /* NativeBoardLayout.swift */,
+				C4BCAC3574027391FAC78059 /* DisplayContract.swift */,
+				6EAB3FA73046B0A22A1C416A /* DisplayModel.swift */,
+				4F28227E7C603EF0725B76CE /* HomeDisplayTV.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		FE0A091FDBFB3E9C31B7A1BD /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				E360844BF57B6A501899EA2B /* HomeDisplayTV.app */,
+				70BA58000000000000000003 /* HomeDisplayTVUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		F7E50F631C51CD5B5DC0BC43 /* Compile Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A75FFCECB5E1DB1170B47E4 /* ClockRuntime.swift in Sources */,
+				86D7AB9C936B5082F7BB9D7B /* DisplayClient.swift in Sources */,
+				D3FF5A14A64439BDC9CA75E5 /* NativeBoardLayout.swift in Sources */,
+				69D9FF14A64439BDC9CA75E5 /* DisplayContract.swift in Sources */,
+				4F28E9C45CB221CA683740A0 /* DisplayModel.swift in Sources */,
+				510CE5E873FA4F885F42697F /* HomeDisplayTV.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		40609A412964FFB79DAE9C3A /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = appletvos;
+				TVOS_DEPLOYMENT_TARGET = 16.0;
+				SWIFT_VERSION = 5.0;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		24B7DFA423B1C8A2130AE03E /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = appletvos;
+				TVOS_DEPLOYMENT_TARGET = 16.0;
+				SWIFT_VERSION = 5.0;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		EA4CB304C2116E38EA8A7F98 /* Project configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				40609A412964FFB79DAE9C3A /* Project Debug */,
+				24B7DFA423B1C8A2130AE03E /* Project Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0EBCCE7E849217E0F38EE944 /* Target Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				TARGETED_DEVICE_FAMILY = 3;
+				PRODUCT_BUNDLE_IDENTIFIER = app.homedisplay.clock;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				HOME_DISPLAY_ORIGIN = "";
+			};
+			name = Debug;
+		};
+		7991A9F77295B3B6F9BF6599 /* Target Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				TARGETED_DEVICE_FAMILY = 3;
+				PRODUCT_BUNDLE_IDENTIFIER = app.homedisplay.clock;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				HOME_DISPLAY_ORIGIN = "";
+			};
+			name = Release;
+		};
+		002C68F65F4A1FB0C52F58B6 /* Target configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0EBCCE7E849217E0F38EE944 /* Target Debug */,
+				7991A9F77295B3B6F9BF6599 /* Target Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C4D5A09A8937E2C2EC472BAE /* HomeDisplayTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 002C68F65F4A1FB0C52F58B6 /* Target configurations */;
+			buildPhases = (
+				F7E50F631C51CD5B5DC0BC43 /* Compile Sources */,
+				DF4110000000000000000005 /* Bundle Clock package */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = HomeDisplayTV;
+			productName = HomeDisplayTV;
+			productReference = E360844BF57B6A501899EA2B /* HomeDisplayTV.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E07A2473F99C0BA09C8A1279 /* Home Display project */ = {
+			isa = PBXProject;
+			buildConfigurationList = EA4CB304C2116E38EA8A7F98 /* Project configurations */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = 179F2225059AAC9EC2BB31FD /* Main group */;
+			productRefGroup = FE0A091FDBFB3E9C31B7A1BD /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				70BA5800000000000000000A /* HomeDisplayTVUITests */,
+				C4D5A09A8937E2C2EC472BAE /* HomeDisplayTV */,
+			);
+		};
+	};
+	rootObject = E07A2473F99C0BA09C8A1279 /* Home Display project */;
+}

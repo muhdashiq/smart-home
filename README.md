@@ -94,3 +94,9 @@ The workflow reads `CLOUDFLARE_ACCOUNT_ID` from a GitHub Actions repository vari
 In **Companion → Displays → Board layouts**, edit a profile and select **Add board**. Open **Add widget**, search by name or purpose, inspect the sample and add it to your view. Expand a widget row to change its size, source or timing. **Preview draft** shows sample content at your chosen screen size and identifies the first widget that extends below it. Save the profile to update assigned displays. See the [widget platform guide](docs/widget-platform.md) for contribution and connection setup.
 
 Connect Todoist accounts in **Companion → Household → Our home → Account**, then choose **Task account** independently on each to-do widget. See [Todoist setup and account selection](docs/widget-platform.md#connecting-todoist-to-a-to-do-widget) for the OAuth callback and required server secrets.
+
+### Apple TV Clock prototype
+
+The native tvOS prototype pairs with the existing web Companion on a phone. Choose **Ambient clock** during setup, then change **Show seconds** in the Clock widget settings. It also displays supported Clock widgets on standard custom boards. See the [Apple TV build and device guide](native/AppleTV/README.md).
+
+The [native Companion](native/Companion/README.md) and [regional backend pilot](backend/regional/README.md) provide a separate test environment for managed sign-in, households and display settings.

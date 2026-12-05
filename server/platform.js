@@ -1,3 +1,4 @@
+import { DisplayBaselines } from './display-deltas.js';
 import { packageBoards } from '../src/profile-boards.js';
 import { makeBoard } from '../src/board-templates.js';
 import { changeDisplayedTask } from './display-check.js';
@@ -6,7 +7,7 @@ import { ListMembers, memberKey, validMemberCode } from './list-members.js';
 import { mergeLists, plannerView } from './task-lists.js';
 import { TodoistConnections, widgetConnection } from './todoist.js';
 import config from '../public/household.json';
-import { collections, displayState, maxBody, normalizeState, validState } from './household-state.js';
+import { collections, displayState, maxBody, normalizeState, validState, withBoardGeometry } from './household-state.js';
 import { actionDurations, actionModes, isDisplayId, viewOptions } from '../src/display-settings.js';
 
 const api = '/api/household/';
@@ -60,6 +61,9 @@ function deviceChange(body) {
 
 function displayReport(body) {
   return {
+    incremental: body?.syncProtocol === 'changes-v1',
+    boardGeometry: body?.boardGeometry === 1,
+    baseline: validDeviceId(body?.baseline) ? body.baseline : null,
     since: Number.isSafeInteger(body?.since) ? String(body.since) : null,
     bookmark: isDisplayId(body?.screen) ? body.screen : 'default',
     profile: isDisplayId(body?.profile) ? body.profile : null,
@@ -213,6 +217,7 @@ async function pairDisplay(request, env, action) {
 export const householdService = Base => class extends Base {
   constructor(ctx, env) {
     super(ctx, env);
+    this.baselines = new DisplayBaselines();
     this.members = new ListMembers((query, ...args) => ctx.storage.sql.exec(query, ...args).toArray());
     this.todoist = new TodoistConnections((query, ...args) => ctx.storage.sql.exec(query, ...args).toArray(), env);
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS display_checks (device TEXT, operation TEXT, task TEXT, completed INTEGER, expires INTEGER, PRIMARY KEY(device, operation))');
@@ -390,6 +395,7 @@ export const householdService = Base => class extends Base {
   removeDevice(id) {
     // Keep the record until the original QR code expires so it cannot restore access.
     this.ctx.storage.sql.exec('UPDATE display_devices SET revoked = 1 WHERE id = ?', id);
+    this.baselines.forget(id);
     this.notifyDisplays();
   }
 
@@ -449,7 +455,7 @@ export const householdService = Base => class extends Base {
     });
   }
 
-  syncDisplay(id, report) {
+  async syncDisplay(id, report) {
     const sql = this.ctx.storage.sql;
     const now = Date.now();
     const device = sql.exec(`SELECT s.profile_id AS profileId, a.settings AS appearance, a.revision AS appearanceRevision FROM display_devices d
@@ -478,8 +484,16 @@ export const householdService = Base => class extends Base {
     const photoOverride = actions.some(({ kind, value }) => kind === 'view' && value === 'photos');
     const appearanceRevision = device.appearanceRevision || 0;
     const since = report.profile === profile && report.photoOverride === photoOverride && report.appearanceRevision === appearanceRevision ? report.since : null;
-    const state = this.read(since);
-    return { ...(state ? displayState(state, profile, photoOverride, JSON.parse(device.appearance || '{}')) : { unchanged: true }), actions, appearanceRevision, photoOverride, canCheck: true, deviceId: id };
+    const readProjection = revision => {
+      const state = this.read(revision);
+      if (!state) return null;
+      const projection = displayState(state, profile, photoOverride, JSON.parse(device.appearance || '{}'));
+      return report.boardGeometry ? withBoardGeometry(projection) : projection;
+    };
+    const board = report.incremental
+      ? await this.baselines.response(id, JSON.stringify([profile, appearanceRevision, photoOverride, report.boardGeometry]), { ...report, since }, readProjection)
+      : readProjection(since) || { unchanged: true };
+    return { ...board, actions, appearanceRevision, photoOverride, canCheck: true, deviceId: id };
   }
 
   read(since) {

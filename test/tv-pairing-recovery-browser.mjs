@@ -81,7 +81,19 @@ export async function testTvPairingRecovery({ browserCommand, command, evaluate,
     await approve(recoveryCode, 'Recovered TV', 'template-focus');
     await tv.until("document.querySelector('.custom-view h1')?.textContent === 'Focus'", 'newly assigned board on the same TV tab');
     assert.equal(await tv.read("!!document.querySelector('.pair-welcome, .sleep-display, .family-hub')"), false);
-    console.log('Chrome kept the TV open through night mode, Companion removal, a failed pairing request, automatic retry, manual-code re-pairing, and the new Focus board.');
+    await phone.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await phone.read("document.querySelector('button[aria-label=\"Open Recovered TV\"]').click()");
+    await phone.until("!!document.querySelector('.device-boards button')", 'Focus board in phone Companion');
+    await phone.read("document.querySelector('.device-boards button').click()");
+    await phone.until("!!document.querySelector('.spatial-map [aria-label=\"Clock, M\"]')", 'placed Clock in board editor');
+    await phone.read("document.querySelector('.spatial-map [aria-label=\"Clock, M\"]').click()");
+    await click('Widget settings');
+    await phone.until("document.querySelector('[role=switch][aria-label=\"Show seconds\"]')?.getAttribute('aria-checked') === 'false'", 'default Clock without seconds');
+    await phone.read("document.querySelector('[role=switch][aria-label=\"Show seconds\"]').click()");
+    await click('Save');
+    await phone.read("document.querySelector('.spatial-bar button:last-child').click()");
+    await tv.until("/\\d+:\\d{2}:\\d{2}/.test(document.querySelector('.clock-time')?.textContent)", 'saved Clock showing seconds on the same display');
+    console.log('Chrome verified removal, retry, manual-code re-pairing and a phone-sized Companion changing the Clock on the open display.');
   } finally {
     for (const browserContextId of contexts) await browserCommand('Target.disposeBrowserContext', { browserContextId });
   }

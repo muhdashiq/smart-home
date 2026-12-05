@@ -220,15 +220,31 @@ if (process.argv[2] === 'serve') {
   assert.equal((await sync(kitchen, { profile: 'night', since: kitchenBoard.revision })).unchanged, true);
   assert.equal((await updateDevices({ type: 'assign', ids: [ipad.deviceId], profileId: 'night' }, ipad.deviceCookie)).status, 401);
   assert.equal((await updateDevices({ type: 'assign', ids: [ipad.deviceId], profileId: 'missing' })).status, 409);
+  const syncProtocol = 'changes-v1';
+  const cursorFor = value => ({
+    syncProtocol, baseline: value.baseline, since: value.revision, profile: value.screen.id,
+    appearanceRevision: value.appearanceRevision, photoOverride: value.photoOverride,
+  });
+  const [ipadBase, kitchenBase] = await Promise.all([sync(ipad, { syncProtocol }), sync(kitchen, { syncProtocol })]);
+  assert.ok(ipadBase.baseline && kitchenBase.baseline && ipadBase.baseline !== kitchenBase.baseline);
   const assignment = await updateDevices({ type: 'assign', ids: [ipad.deviceId], profileId: 'night' });
   assert.deepEqual((await assignment.json()).results, [{ id: ipad.deviceId, status: 'saved' }]);
   const reassigned = await sync(ipad, { screen: 'default', profile: 'default', since: ipadBoard.revision });
   assert.equal(reassigned.revision, ipadBoard.revision);
   assert.equal(reassigned.screen.id, 'night');
+  const moved = await sync(ipad, cursorFor(ipadBase));
+  assert.equal(moved.screen.id, 'night');
+  assert.equal(moved.delta, undefined);
+  const otherDeviceToken = await sync(ipad, cursorFor(kitchenBase));
+  assert.equal(otherDeviceToken.screen.id, 'night');
+  assert.equal(otherDeviceToken.baseline, moved.baseline);
   const appearance = {type:'appearance', ids:[kitchen.deviceId], settings:{brightness:75,theme:'garden',touch:'view'}};
   assert.equal((await updateDevices(appearance)).status,200);
   assert.equal((await updateDevices({...appearance,settings:{views:['photos']}})).status,400);
   const changed = await sync(kitchen,{profile:'night',since:kitchenBoard.revision});
+  const appearanceReset = await sync(kitchen, cursorFor(kitchenBase));
+  assert.equal(appearanceReset.screen.brightness, 75);
+  assert.notEqual(appearanceReset.baseline, kitchenBase.baseline);
   assert.equal(changed.screen.brightness,75);
   assert.equal(changed.screen.touch,'view');
   assert.equal((await sync(kitchen,{profile:'night',since:changed.revision,appearanceRevision:changed.appearanceRevision})).unchanged,true);
@@ -338,9 +354,19 @@ if (process.argv[2] === 'serve') {
   assert.equal((await api(origin, 'devices', 'DELETE', undefined, alice)).status, 403);
   assert.equal((await api(origin, 'member', 'POST', { action: 'enroll', person: 'ben' }, alice)).status, 403);
   assert.equal((await api(origin, 'planner', 'GET', undefined, alice.split('~')[0])).status, 401);
+  const [firstRead, secondRead] = await Promise.all([sync(ipad, { syncProtocol }), sync(ipad, { syncProtocol })]);
+  assert.equal(firstRead.baseline, secondRead.baseline, 'Independent readers can share a baseline');
   const privateEvent = await snapshot(alice);
   privateEvent.events.push({ id: 'alice-calendar', title: 'Private appointment', visibility: 'private', showOnDisplay: true });
   assert.equal((await put(alice, privateEvent)).status, 200);
+  const [increment, retry] = await Promise.all([sync(ipad, cursorFor(firstRead)), sync(ipad, cursorFor(secondRead))]);
+  assert.ok([increment, retry].some(value => value.delta));
+  for (const reply of [increment, retry]) {
+    assert.ok(!JSON.stringify(reply).includes('Private appointment'));
+    if (reply.delta) assert.deepEqual(reply.delta.changes, {}, 'A private edit advances the cursor without content');
+    else assert.ok(reply.screen, 'A stale concurrent cursor recovers a full projection');
+  }
+  assert.equal(increment.baseline, retry.baseline);
   for (const cookie of [ben, plannerCookie]) {
     const state = await snapshot(cookie);
     assert.ok(!JSON.stringify(state).includes('Private appointment'));
@@ -381,6 +407,14 @@ if (process.argv[2] === 'serve') {
   const issuedAt = challenge.expires - challenge.expiresIn;
   assert.ok(issuedAt >= startedAt && issuedAt <= Math.floor(Date.now() / 1000));
   assert.match(challenge.shortCode, /^[A-Z2-9]{6}$/);
+  const expiring = await (await api(origin, 'pair-start', 'POST')).json();
+  const clockNow = Date.now;
+  try {
+    Date.now = () => expiring.expires * 1000;
+    assert.equal((await api(origin, 'pair-lookup', 'POST', { shortCode: expiring.shortCode }, plannerCookie)).status, 410);
+    assert.equal((await api(origin, 'pair-approve', 'POST', { id: expiring.id }, plannerCookie)).status, 410);
+    assert.equal((await api(origin, 'pair-poll', 'POST', expiring)).status, 410);
+  } finally { Date.now = clockNow; }
   assert.equal((await api(origin, 'pair-lookup', 'POST', { shortCode: challenge.shortCode }, alice)).status, 403);
   const matchCode = await (await api(origin, 'pair-lookup', 'POST', { shortCode: challenge.shortCode }, plannerCookie)).json();
   assert.equal(matchCode.id, challenge.id);
@@ -394,6 +428,16 @@ if (process.argv[2] === 'serve') {
   assert.equal((await api(origin, 'pair-poll', 'POST', challenge)).headers.get('set-cookie').split(';')[0], newCookie);
   const fullBoard = await (await api(origin, 'display-sync', 'POST', {}, newCookie)).json();
   assert.equal((await api(origin, 'pair-poll', 'POST', challenge)).headers.get('set-cookie'), null);
+  assert.equal(fullBoard.screen.customViews[0].slots, undefined, 'Legacy protocol is unchanged');
+  const projected = await (await api(origin, 'display-sync', 'POST', { syncProtocol, boardGeometry: 1 }, newCookie)).json();
+  const slots = projected.screen.customViews[0].slots;
+  assert.deepEqual(slots.map(slot => slot.title), ['Calendar', 'Clock', 'List']);
+  assert.deepEqual(slots.map(slot => slot.landscape), [
+    { col: 1, row: 1, width: 8, height: 4 }, { col: 9, row: 1, width: 4, height: 2 }, { col: 9, row: 3, width: 4, height: 2 },
+  ]);
+  assert.deepEqual(slots.map(slot => slot.portrait), [
+    { col: 1, row: 1, width: 6, height: 4 }, { col: 1, row: 5, width: 3, height: 2 }, { col: 4, row: 5, width: 3, height: 2 },
+  ]);
   assert.equal(fullBoard.screen.theme, 'garden');
   assert.equal(fullBoard.screen.customViews[0].name, 'Focus');
   assert.ok(fullBoard.sharedItems.some(item => item.id === 'parcel'));
@@ -418,6 +462,20 @@ if (process.argv[2] === 'serve') {
   assert.equal((await api(origin, 'display-check', 'POST', { ...occurrence, completed: false }, newCookie)).status, 200);
   assert.equal((await api(origin, 'display-check', 'POST', occurrence, newCookie)).status, 200);
   assert.equal((await snapshot(plannerCookie)).tasks.find(task => task.id === 'weekly').due, '2030-12-01');
+  const publicEdit = await snapshot(alice);
+  const appointment = publicEdit.events.find(event => event.id === 'alice-calendar');
+  appointment.visibility = 'shared';
+  assert.equal((await put(alice, publicEdit)).status, 200);
+  const visible = await sync(ipad, { syncProtocol });
+  assert.ok(visible.events.some(event => event.id === appointment.id));
+  const hide = await snapshot(alice);
+  hide.events.find(event => event.id === appointment.id).visibility = 'private';
+  assert.equal((await put(alice, hide)).status, 200);
+  const hidden = await sync(ipad, cursorFor(visible));
+  assert.deepEqual(Object.keys(hidden.delta.changes), ['events']);
+  assert.ok(!JSON.stringify(hidden).includes('Private appointment'));
+  assert.ok(!hidden.delta.changes.events.some(event => event.id === appointment.id));
+  console.log('Passed per-device delta baselines, private edit isolation, visibility removal, and full recovery after a scope change.');
   console.log('Passed manual pairing, single-use claim, automatic template setup, scoped check and undo, private calendar, and operator permission checks.');
   console.log('Passed member sign-in, private list isolation, family sharing, stale writes and reopening across accounts.');
   console.log('Passed two-account OAuth binding, one-time consent, encrypted credentials, refresh, profile isolation and disconnect.');

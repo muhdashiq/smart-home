@@ -5,7 +5,7 @@ import { viewOptions } from './display-settings';
 import DraftPreview from './DraftPreview';
 import SpatialEditor from './SpatialEditor';
 import WidgetLibrary from './WidgetLibrary';
-import { availablePositions, boardFits, placeWidgets } from './board-layout';
+import { availablePositions, boardFits, placeWidgets, widgetLimit } from './board-layout';
 import { makeBoard, templates } from './board-templates';
 import WidgetOptions from './widget-options';
 import './composer.css';
@@ -174,7 +174,7 @@ export default function ViewBuilder({ draft, onChange, todayOptions, invalidView
         <header className="view-heading"><h3 className="active-view-heading" tabIndex={-1}>{name}</h3>
           <div className="composer-actions">
             <button type="button" className="preview-draft" onClick={() => setMode('preview')}>Preview draft</button>
-            {view && <button type="button" className="primary add-widget" disabled={view.widgets.length >= 12}
+            {view && <button type="button" className="primary add-widget" disabled={view.widgets.length >= widgetLimit(view.layout)}
               onClick={() => setMode('library')}>Add widget</button>}
           </div>
         </header>
@@ -198,15 +198,15 @@ export default function ViewBuilder({ draft, onChange, todayOptions, invalidView
               </button>;
             })}
           </div>}
-          <h4>Widgets <span className="planner-muted">({view.widgets.length}/12)</span></h4>
-          {view.widgets.length >= 12 && <p>12 widgets per view. Move or remove one to add another.</p>}
+          <h4>Widgets <span className="planner-muted">({view.widgets.length}/{widgetLimit(view.layout)})</span></h4>
+          {view.widgets.length >= widgetLimit(view.layout) && <p>{widgetLimit(view.layout)} widgets per view. Move or remove one to add another.</p>}
           <ol className="instance-list">{view.widgets.map((widget, index) => {
             const spec = widgetCatalog[widget.type];
             const open = expanded === widget.id;
             const source = widget.type === 'todo' ? (widget.connectionId
               ? accounts.find(account => account.id === widget.connectionId)?.name || 'Saved account (unavailable)'
               : 'Household tasks') : spec.source;
-            const targets = custom.filter(item => item.id !== active && item.widgets.length < 12 && (item.layout !== 'board' || boardFits([...item.widgets, widget])));
+            const targets = custom.filter(item => item.id !== active && item.widgets.length < widgetLimit(item.layout) && (item.layout !== 'board' || boardFits([...item.widgets, widget])));
             return <li key={widget.id}>
               <button type="button" className="widget-row-toggle" id={'edit-' + widget.id} aria-expanded={open}
                 onClick={() => setExpanded(open ? null : widget.id)}>

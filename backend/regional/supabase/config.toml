@@ -1,0 +1,20 @@
+project_id = "home-display-auth-ci"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "home_display"]
+extra_search_path = ["public", "extensions"]
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
