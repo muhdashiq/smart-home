@@ -246,3 +246,7 @@
 .comp-household .comp-widget-group summary span:last-child,.comp-widget-empty span:last-child {display:flex;align-items:center;gap:4px;color:var(--muted);font-size:14px}
 .comp-widget-group ul {padding-left:22px}
 .comp-household .comp-initial {background:#2458c6}.comp-household .comp-initial.tone-1 {background:#b8432a}.comp-household .comp-initial.tone-2 {background:#157a42}.comp-household .comp-initial.tone-3 {background:#7047d6}
+
+.companion .app-install { margin: 12px 0; }
+.companion .app-install button { min-height: 44px; padding-inline: 16px; border: 1px solid var(--comp-rule); border-radius: 999px; background: var(--surface); color: var(--ink); }
+.companion .app-install p { max-width: 36em; margin-block: 8px 0; color: var(--muted); line-height: 1.5; }

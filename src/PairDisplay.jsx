@@ -27,7 +27,7 @@ export default function PairDisplay() {
         const { default: QRCode } = await import('qrcode');
         if (!active) return;
         const { id, shortCode, proof, expires } = await householdRequest('pair-start', 'POST');
-        const qr = await QRCode.toDataURL(window.location.origin + '/planner#pair=' + id, { width: 672, margin: 0, color: { dark: '#111614', light: '#ffffff' } });
+        const qr = await QRCode.toDataURL(window.location.origin + '/planner/#pair=' + id, { width: 672, margin: 0, color: { dark: '#111614', light: '#ffffff' } });
         if (!active) return;
         setNow(Date.now());
         setPairing({ shortCode, qr, expires });
@@ -65,7 +65,7 @@ export default function PairDisplay() {
           <li>Pick a room, a layout and a theme on your phone</li>
         </ol>
         <div className="pair-manual">
-          <p>No camera? Go to <a href="/planner#scan">{window.location.host}/planner#scan</a> and enter</p>
+          <p>No camera? Go to <a href="/planner/#scan">{window.location.host}/planner#scan</a> and enter</p>
           <strong className="pair-code" aria-label={code.split('').join(' ')}>{code.slice(0,3)}<span aria-hidden="true"> · </span>{code.slice(3)}</strong>
         </div>
         {message && <div className="pair-error"><p role="alert">{message}</p><button onClick={() => setAttempt(value => value + 1)}>Try again</button></div>}

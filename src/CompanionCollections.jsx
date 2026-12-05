@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import AppInstall from './AppInstall';
 import { Icon } from './Companion';
 import { widgetCatalog } from './widget-catalog';
 
@@ -70,5 +71,6 @@ export function CompanionHousehold({ state, select, addPerson }) {
         <ul>{packages.map(widget => <li key={widget.packageId}>{widget.title}</li>)}</ul></details>
         : <div key={label} className="comp-widget-empty"><span>{label}</span><span>None installed</span></div>;
     })}</Group>
+    <AppInstall name="Companion" />
   </div>;
 }

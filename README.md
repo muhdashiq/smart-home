@@ -28,6 +28,8 @@ For everyday tasks and shopping, open `/prepare/` on the same host as your house
 
 Prepare opens on **Tasks**. Choose a list, then **Add task**. Check off a task when it’s done, or open **Completed** to reopen it. In **Shopping**, use **Add item** for a purchase and **Mark bought** when you’ve picked it up. Use **More** for Calendar, Trips and other household tools.
 
+To install Companion, open [Companion](https://home.ashiq.app/planner/) on your phone. Choose **Install Companion** on the sign-in screen or in **Household**. On iPhone, open the page in Safari and use **Share → Add to Home Screen**. Enable **Open as Web App** if Safari offers it, then tap **Add**. The Companion icon opens the phone app. Pairing and household changes require a connection.
+
 To install Prepare on your phone, open `/prepare/` directly in Safari or Chrome over HTTPS and choose **Settings → Install Prepare**. On iPhone, follow **Share → Add to Home Screen** in Safari. The Prepare icon opens your items directly. You need a connection to view current household data and save changes.
 
 Open **/planner** on your phone or iPad, using the same host address as your display. On the Mac running the preview, open `.home-display/planner-code.txt` or run `cat .home-display/planner-code.txt` from this folder. Enter that code once per editing browser. Use **Lock Planner** when handing an editing device to someone else.

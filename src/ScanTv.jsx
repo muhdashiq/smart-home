@@ -92,7 +92,7 @@ export default function ScanTv({ onApproved, onAccessChange, onClose, displays =
     householdRequest('pair-lookup', 'POST', { id }).then(result => {
       if (!current) return;
       setConfirmedCode(result.shortCode);
-      import('qrcode').then(({default: QRCode}) => QRCode.toDataURL(window.location.origin + '/planner#pair=' + id, {width:190, margin:2})).then(image => {
+      import('qrcode').then(({default: QRCode}) => QRCode.toDataURL(window.location.origin + '/planner/#pair=' + id, {width:190, margin:2})).then(image => {
         if (current) setRecognizedQr(image);
       }).catch(() => {});
     }).catch(error => { if (current) { if (error.status === 410) clearPairing(); setMessage(error.message); } });

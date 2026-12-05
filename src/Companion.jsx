@@ -58,7 +58,7 @@ export function CompanionFrame({ section, title, subtitle, select, onScan, authe
   const current = Object.keys(tabSections).find(tab => tabSections[tab].includes(section)) || 'Home';
   return <main className={'planner companion' + (!authenticated ? ' companion-entry' : '') + (editor ? ' comp-board-editing' : '')}>
     <div className="comp-rail">
-      <a className="comp-brand" href="/planner" aria-label="Home Display Companion"><i><Icon name="Brand" size={23}/></i>Home Display</a>
+      <a className="comp-brand" href="/planner/" aria-label="Home Display Companion"><i><Icon name="Brand" size={23}/></i>Home Display</a>
       {authenticated && <nav className="comp-nav" aria-label="Main">{Object.entries(tabSections).map(([tab, keys]) =>
         <button key={tab} disabled={disabled} aria-current={tab === current ? 'page' : undefined} onClick={() => select(keys[0])}>
           <Icon name={tab}/><span>{tab}</span>

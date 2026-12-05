@@ -1,20 +1,24 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { testCompanionInstall } from './companion-install-browser.mjs';
 import { testPrepare } from './prepare-browser.mjs';
 
-const server = spawn(process.execPath, [new URL('./worker.mjs', import.meta.url).pathname, 'serve'], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
+const installOnly = process.argv[2] === '--companion-install';
+const publicOrigin = installOnly && process.argv[3] ? new URL(process.argv[3]).origin : undefined;
+const server = publicOrigin ? undefined : spawn(process.execPath, [new URL('./worker.mjs', import.meta.url).pathname, 'serve'], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
 const profile = mkdtempSync(join(tmpdir(), 'home-display-test-'));
 const executable = process.env.CHROME_BIN || (process.platform === 'darwin'
   ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
   : 'google-chrome');
 const chrome = spawn(executable, [
   '--headless', '--no-first-run', '--disable-background-networking', '--disable-component-update',
-  '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
-], { stdio: 'ignore' });
+  '--remote-debugging-pipe', '--user-data-dir=' + profile, 'about:blank',
+], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 const chromeClosed = new Promise(resolve => chrome.once('close', resolve));
 let chromeError;
 chrome.once('error', error => { chromeError = error; });
@@ -29,41 +33,52 @@ async function waitFor(fn, label) {
   throw new Error('Timed out waiting for ' + label);
 }
 
-let socket;
-try {
+async function testBrowser() {
   let output = '';
-  server.stdout.on('data', (chunk) => { output += chunk; });
-  const port = (await waitFor(() => /Browser server: (\d+)/.exec(output), 'test server'))[1];
-  const origin = 'http://127.0.0.1:' + port;
-  const debugPort = await waitFor(() => {
-    try { return readFileSync(profile + '/DevToolsActivePort', 'utf8').split('\n')[0]; }
-    catch { return null; }
-  }, 'headless Chrome');
-  const tabs = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json();
-  socket = new WebSocket(tabs.find((item) => item.type === 'page').webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve, { once: true });
-    socket.addEventListener('error', reject, { once: true });
-  });
+  server?.stdout.on('data', (chunk) => { output += chunk; });
+  const port = !publicOrigin && (await waitFor(() => /Browser server: (\d+)/.exec(output), 'test server'))[1];
+  const origin = publicOrigin || 'http://127.0.0.1:' + port;
   const pending = new Map();
+  const events = new EventEmitter();
   let sequence = 0;
-  socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(data);
-    const callback = pending.get(message.id);
-    if (callback) { pending.delete(message.id); callback(message); }
+  let pageSession;
+  let buffer = '';
+  // Chrome exposes PWA automation only through its local debugging pipe.
+  chrome.stdio[4].setEncoding('utf8');
+  chrome.stdio[4].on('data', chunk => {
+    buffer += chunk;
+    let boundary;
+    while ((boundary = buffer.indexOf('\0')) !== -1) {
+      const message = JSON.parse(buffer.slice(0, boundary));
+      buffer = buffer.slice(boundary + 1);
+      const callback = pending.get(message.id);
+      if (callback) {
+        pending.delete(message.id);
+        callback(message);
+      } else if (message.sessionId === pageSession && message.method) {
+        events.emit(message.method, message.params);
+      }
+    }
   });
-  function command(method, params = {}) {
+  function command(method, params = {}, sessionId = pageSession) {
     return new Promise((resolve, reject) => {
       const id = ++sequence;
-      pending.set(id, (message) => message.error ? reject(new Error(message.error.message)) : resolve(message.result));
-      socket.send(JSON.stringify({ id, method, params }));
+      pending.set(id, message => message.error ? reject(new Error(method + ': ' + message.error.message)) : resolve(message.result));
+      chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId: sessionId || undefined }) + '\0');
     });
   }
-  async function evaluate(expression) {
-    const result = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  const { targetInfos } = await command('Target.getTargets');
+  const targetId = targetInfos.find(target => target.type === 'page').targetId;
+  pageSession = (await command('Target.attachToTarget', { targetId, flatten: true })).sessionId;
+  const browserCommand = (method, params) => command(method, params, null);
+  async function evaluate(expression, sessionId) {
+    const result = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId);
     if (result.exceptionDetails) throw new Error(result.result.description);
     return result.result.value;
   }
+
+  await testCompanionInstall({ command, browserCommand, evaluate, waitFor, origin, server });
+  if (installOnly) return;
 
   await command('Page.navigate', { url: origin + '/?widget-preview=1' });
   await waitFor(() => evaluate("document.querySelectorAll('.widget-slot .clock-card').length === 7"), 'sample clock in every published size');
@@ -137,10 +152,7 @@ try {
   // authorization, navigates back with state, and exchanges the code through the Worker.
   let consentingName;
   await command('Fetch.enable', { patterns: [{ urlPattern: 'https://app.todoist.com/oauth/authorize*' }] });
-  socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(data);
-    if (message.method !== 'Fetch.requestPaused') return;
-    const { requestId, request } = message.params;
+  events.on('Fetch.requestPaused', ({ requestId, request }) => {
     const authorize = new URL(request.url);
     const callback = new URL(authorize.searchParams.get('redirect_uri'));
     callback.searchParams.set('state', authorize.searchParams.get('state'));
@@ -502,10 +514,13 @@ try {
   await click('Account');
   console.log('Chrome passed mobile Companion quick actions, list sharing, private event isolation, sharing an event, and persistence.');
   await testPrepare({ command, evaluate, waitFor, origin, server, click, fill, clickSelector, moveWithKeyboard });
+}
+
+try {
+  await testBrowser();
 } finally {
-  socket?.close();
   chrome.kill();
-  server.kill();
+  server?.kill();
   await chromeClosed;
   rmSync(profile, { recursive: true, force: true });
 }

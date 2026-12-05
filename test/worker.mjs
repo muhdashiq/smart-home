@@ -135,11 +135,11 @@ if (process.argv[2] === 'serve') {
   env.ASSETS = {
     async fetch(request) {
       const url = new URL(request.url);
-      if (url.pathname === '/prepare') {
-        url.pathname = '/prepare/';
+      if (url.pathname === '/prepare' || url.pathname === '/planner') {
+        url.pathname += '/';
         return Response.redirect(url, 308);
       }
-      const pages = { '/': 'index.html', '/planner': 'index.html', '/prepare/': 'prepare/index.html' };
+      const pages = { '/': 'index.html', '/planner/': 'planner/index.html', '/prepare/': 'prepare/index.html' };
       const file = pages[url.pathname] ?? url.pathname.slice(1);
       const type = assetTypes[file.split('.').pop()] ?? 'application/octet-stream';
       try { return new Response(readFileSync(new URL(file, dir)), { headers: { 'Content-Type': type } }); }

@@ -18,7 +18,7 @@ import { useDisplayUpdates } from './useDisplayUpdates';
 import { useActiveActions, useDeviceReport } from './useDeviceActions';
 import { useScreenWakeLock } from './useScreenWakeLock';
 import SleepClock from './SleepClock';
-import { initializePrepareApp } from './PrepareInstall';
+import { initializeInstall } from './AppInstall';
 import { defaultScreen, defaultSleep, sleepingAt } from './display-settings';
 
 const WidgetPreview = lazy(() => import('./WidgetPreview'));
@@ -233,12 +233,15 @@ function Showcase() {
 }
 
 let page = new URLSearchParams(window.location.search).get('demo') === '1' ? <Showcase /> : <App />;
-if (path === '/planner') page = <Suspense fallback={<main className="planner">Loading Planner…</main>}><Planner /></Suspense>;
+if (path === '/planner' || path === '/planner/index.html') {
+  initializeInstall({ scope: '/planner/', registerWorker: import.meta.env.PROD });
+  page = <Suspense fallback={<main className="planner" role="status">Loading Companion…</main>}><Planner /></Suspense>;
+}
 if (path === '/prepare' || path === '/prepare/index.html') {
   if (window.location.pathname === '/prepare') {
     window.location.replace('/prepare/' + window.location.search + window.location.hash);
   } else {
-    initializePrepareApp();
+    initializeInstall({ scope: '/prepare/', registerWorker: true });
   }
   page = <Suspense fallback={<main className="planner" role="status">Loading Prepare…</main>}><Planner prepare /></Suspense>;
 }

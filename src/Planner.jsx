@@ -7,7 +7,7 @@ import useTheme from './useTheme';
 import { defaultTheme } from './themes';
 import TodoistAccounts from './TodoistAccounts';
 import ThemePicker from './ThemePicker';
-import PrepareInstall from './PrepareInstall';
+import AppInstall from './AppInstall';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import DeviceManager from './DeviceManager';
 import DisplayManager from './DisplayManager';
@@ -613,7 +613,7 @@ export default function Planner({ prepare = false }) {
       <details ref={settings} className="prepare-settings"><summary>Settings</summary>
         <div className="prepare-settings-body">{personControls}{memberAccess}{appearance}
           {access === 'unlocked' && <button type="button" onClick={load} disabled={busy || Boolean(editing)}>Reload household data</button>}
-          <PrepareInstall /></div></details>
+          <AppInstall name="Prepare" /></div></details>
     </header>
     {!online && <p className="planner-notice" role="status">You’re offline. Reconnect to save changes.</p>}
     {sessionControls}
@@ -664,6 +664,6 @@ export default function Planner({ prepare = false }) {
             displays={state.displays} onSaveProfile={profile => saveRow('displays', profile)} onEditProfile={openProfile} onPaired={() => { selectSection('displays'); load(); }} onAccessChange={clearSession}/></div>
         : records}
     </>}
-    {!unlocked && <div className="comp-entry-options">{appearance}<a href="/">Open the display app</a></div>}
+    {!unlocked && <div className="comp-entry-options"><AppInstall name="Companion" />{appearance}<a href="/">Open the display app</a></div>}
   </CompanionFrame>;
 }
