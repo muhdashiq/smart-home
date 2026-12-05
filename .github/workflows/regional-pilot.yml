@@ -76,3 +76,29 @@ jobs:
           node tests/auth-api.mjs
       - if: always()
         run: supabase stop --no-backup
+
+  companion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: native/Companion
+    env:
+      CI: 1
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: native/Companion/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node --test secure-session.test.mjs
+      - name: Export iOS and Android bundles
+        run: pnpm exec expo export --platform ios --platform android --max-workers 2
