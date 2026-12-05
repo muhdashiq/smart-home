@@ -128,6 +128,8 @@ async function deploy() {
   }
   const deployment = await post('/deployments', {
     strategy: 'percentage',
+    // Pairing invokes RPC methods introduced by the same Worker release.
+    code_update_strategy: { mode: 'immediate' },
     versions: [{ version_id: version.id, percentage: 100 }],
   });
   console.log(`Deployed Worker version ${version.number} (${version.id}), deployment ${deployment.id}.`);

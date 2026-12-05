@@ -75,6 +75,7 @@ const hook = registerHooks({
 crypto.subtle.timingSafeEqual = (left, right) => timingSafeEqual(Buffer.from(left), Buffer.from(right));
 const { default: worker, Household } = await import('../.worker-build/worker.mjs');
 hook.deregister();
+assert.ok(Object.hasOwn(Household.prototype, 'startPairing'), 'Export the household RPC implementation directly');
 
 const db = new DatabaseSync(':memory:');
 const storage = {
