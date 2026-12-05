@@ -6,8 +6,8 @@
   "start_url": "/prepare/",
   "scope": "/prepare/",
   "display": "standalone",
-  "background_color": "#0b1423",
-  "theme_color": "#0b1423",
+  "background_color": "#e6eae3",
+  "theme_color": "#e6eae3",
   "icons": [
     { "src": "/prepare/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "/prepare/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

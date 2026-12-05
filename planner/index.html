@@ -6,14 +6,15 @@
     <meta name="theme-color" content="#e6eae3">
     <meta name="description" content="Pair displays and manage your household’s boards and content.">
     <meta name="apple-mobile-web-app-title" content="Companion">
+    <link rel="stylesheet" href="/src/launch.css">
     <link rel="manifest" href="/planner/manifest.webmanifest">
     <link rel="icon" href="/planner/icon-192.png">
     <link rel="apple-touch-icon" href="/planner/icon-192.png">
     <title>Companion</title>
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>Enable JavaScript to pair and manage your household displays.</noscript>
+    <div id="root"><main class="launch-screen"><p role="status">Loading Companion…</p></main></div>
+    <noscript><style>#root { display: none; }</style>Enable JavaScript to pair and manage your household displays.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -3,17 +3,18 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-    <meta name="theme-color" content="#0b1423">
+    <meta name="theme-color" content="#e6eae3">
     <meta name="description" content="Manage your household’s tasks and shopping lists in Prepare.">
     <meta name="apple-mobile-web-app-title" content="Prepare">
+    <link rel="stylesheet" href="/src/launch.css">
     <link rel="manifest" href="/prepare/manifest.webmanifest">
     <link rel="icon" href="/prepare/icon-192.png">
     <link rel="apple-touch-icon" href="/prepare/icon-192.png">
     <title>Prepare</title>
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>Enable JavaScript to manage your items in Prepare.</noscript>
+    <div id="root"><main class="launch-screen"><p role="status">Loading Prepare…</p></main></div>
+    <noscript><style>#root { display: none; }</style>Enable JavaScript to manage your items in Prepare.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

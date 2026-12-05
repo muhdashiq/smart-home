@@ -298,7 +298,6 @@ ul { padding: 0; margin: 0; list-style: none; }
 }
 .clean-display .single-widget { grid-template-columns: minmax(0, 1fr); }
 .clean-display .single-widget .panel { min-height: 62vh; }
-.display-message { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 5vw; color: var(--muted); }
 .weather-city { text-transform: none; letter-spacing: normal; color: var(--ink); margin-left: 4px; overflow-wrap: anywhere; }
 
 .custom-view h1 { font-size: 1.5rem; margin: 0 0 1rem; }

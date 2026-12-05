@@ -4,6 +4,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestJson } from './weather';
 import TodayBoard from './TodayBoard';
+import LaunchScreen from './LaunchScreen';
 import { widgetCatalog } from './widget-catalog';
 import WidgetView, { WidgetTile } from './WidgetView';
 import useTheme from './useTheme';
@@ -18,12 +19,12 @@ import { useDisplayUpdates } from './useDisplayUpdates';
 import { useActiveActions, useDeviceReport } from './useDeviceActions';
 import { useScreenWakeLock } from './useScreenWakeLock';
 import SleepClock from './SleepClock';
+import PairDisplay from './PairDisplay';
 import { initializeInstall } from './AppInstall';
 import { defaultScreen, defaultSleep, sleepingAt } from './display-settings';
 
 const WidgetPreview = lazy(() => import('./WidgetPreview'));
 const Planner = lazy(() => import('./Planner'));
-const PairDisplay = lazy(() => import('./PairDisplay'));
 
 const DEFAULT_CONFIG = {
   timeZone: 'Asia/Kolkata',
@@ -166,14 +167,12 @@ function App() {
     return () => { active = false; };
   }, []);
 
-  if (locked && preview) return <main className="display-message"><p>Preview unavailable. Reopen the display in Companion.</p></main>;
-  if (locked) return <main className="kiosk-pairing">
-    <Suspense fallback={<p>Loading device pairing…</p>}><PairDisplay /></Suspense>
-  </main>;
-  if (board && !board.screen) return <main className="display-message"><p>This display link is no longer assigned.</p></main>;
-  if (!board) return <main className="display-message">
-    <p>{stale ? 'Waiting for a connection to Home Display.' : 'Loading household display…'}</p>
-  </main>;
+  if (locked && preview) return <LaunchScreen>Preview unavailable. Reopen the display in Companion.</LaunchScreen>;
+  if (locked) return <main className="kiosk-pairing"><PairDisplay /></main>;
+  if (board && !board.screen) return <LaunchScreen>This display link is no longer assigned.</LaunchScreen>;
+  if (!board) return <LaunchScreen>
+    {stale ? 'Waiting for a connection to Home Display.' : 'Loading household display…'}
+  </LaunchScreen>;
   if (sleeping && !awake) return <main className="sleep-display" aria-label="Sleep mode"
     onTouchEnd={touch !== 'off' ? () => setAwake(true) : undefined}>
     <SleepClock time={formatTime(now, timeZone, true, settings.clockFormat)} settings={sleep} board={board} now={now} timeZone={timeZone} clockFormat={settings.clockFormat}
@@ -235,7 +234,7 @@ function Showcase() {
 let page = new URLSearchParams(window.location.search).get('demo') === '1' ? <Showcase /> : <App />;
 if (path === '/planner' || path === '/planner/index.html') {
   initializeInstall({ scope: '/planner/', registerWorker: import.meta.env.PROD });
-  page = <Suspense fallback={<main className="planner" role="status">Loading Companion…</main>}><Planner /></Suspense>;
+  page = <Suspense fallback={<LaunchScreen>Loading Companion…</LaunchScreen>}><Planner /></Suspense>;
 }
 if (path === '/prepare' || path === '/prepare/index.html') {
   if (window.location.pathname === '/prepare') {
@@ -243,9 +242,9 @@ if (path === '/prepare' || path === '/prepare/index.html') {
   } else {
     initializeInstall({ scope: '/prepare/', registerWorker: true });
   }
-  page = <Suspense fallback={<main className="planner" role="status">Loading Prepare…</main>}><Planner prepare /></Suspense>;
+  page = <Suspense fallback={<LaunchScreen>Loading Prepare…</LaunchScreen>}><Planner prepare /></Suspense>;
 }
 if (path === '' && new URLSearchParams(window.location.search).get('widget-preview') === '1') {
-  page = <Suspense fallback={<main>Loading widget preview…</main>}><WidgetPreview /></Suspense>;
+  page = <Suspense fallback={<LaunchScreen>Loading widget preview…</LaunchScreen>}><WidgetPreview /></Suspense>;
 }
 createRoot(document.getElementById('root')).render(page);

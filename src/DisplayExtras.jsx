@@ -51,7 +51,8 @@ function cacheBoard(snapshot) {
 export function useDisplayBoard(screenId, report, preview = false, previewDevice = '') {
   const [snapshot, setSnapshot] = useState(() => preview ? null : readBoard(screenId));
   const current = useRef(snapshot);
-  const [stale, setStale] = useState(() => !navigator.onLine);
+  const [stale, setStale] = useState(() => navigator.onLine === false);
+  const [synced, setSynced] = useState(false);
   const [locked, setLocked] = useState(false);
   const revision = useRef(-1);
 
@@ -103,12 +104,13 @@ export function useDisplayBoard(screenId, report, preview = false, previewDevice
           else if (!preview) clearCache();
         }
         if (transport && !unsubscribe) unsubscribe = subscribeChanges(transport, refresh);
+        setSynced(true);
         setLocked(false);
         setStale(false);
         if (!preview && canCheck && await flushChecks(deviceId, current.current?.board?.screen?.id)) again = true;
       } catch (error) {
         if (!active) return;
-        if (error.status === 401 || (preview && [403,404].includes(error.status))) {
+        if (error.status === 401 || error.status === 403 || (preview && error.status === 404)) {
           unsubscribe?.();
           unsubscribe = null;
           revision.current = -1;
@@ -152,7 +154,9 @@ export function useDisplayBoard(screenId, report, preview = false, previewDevice
     };
   }, [screenId, report, preview, previewDevice]);
 
-  return { board: snapshot?.board, actions: snapshot?.actions, canCheck: snapshot?.canCheck, deviceId: snapshot?.deviceId, syncedAt: snapshot?.syncedAt, stale, locked };
+  // Only use the saved assignment on startup when the server cannot be reached.
+  const visible = synced || stale ? snapshot : null;
+  return { board: visible?.board, actions: visible?.actions, canCheck: visible?.canCheck, deviceId: visible?.deviceId, syncedAt: visible?.syncedAt, stale, locked };
 }
 
 export function useScreenSlide(settings, photoCount, paused) {

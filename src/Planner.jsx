@@ -4,6 +4,7 @@ import { subscribeChanges } from './live-changes';
 import TaskLists, { MemberAccess } from './TaskLists';
 import { dateLabel, wallTime } from './date-time';
 import useTheme from './useTheme';
+import LaunchScreen from './LaunchScreen';
 import { defaultTheme } from './themes';
 import TodoistAccounts from './TodoistAccounts';
 import ThemePicker from './ThemePicker';
@@ -465,6 +466,8 @@ export default function Planner({ prepare = false }) {
     setInitialBoard(boardId || '');
     setEditingDisplay(profile);
   }
+  if (access === 'loading') return <LaunchScreen>{prepare ? 'Loading Prepare…' : 'Loading Companion…'}</LaunchScreen>;
+
   const boardSection = section === 'layouts' || section === 'displays' && (prepare || Boolean(state?.member));
 
   const personName = (id) => state.people.find((person) => person.id === id)?.name;
@@ -598,7 +601,6 @@ export default function Planner({ prepare = false }) {
   );
   const sessionControls = <>
     {message && <p className="planner-message" role="status">{message}</p>}
-    {access === 'loading' && <p role="status">Loading household…</p>}
     {access === 'error' && <button type="button" onClick={load}>Try again</button>}
     {access === 'locked' && <div className="comp-signin"><form className="edit-form unlock" onSubmit={unlock}>
       <h2>{prepare ? 'Unlock Prepare' : 'Household access'}</h2>

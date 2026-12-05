@@ -67,7 +67,7 @@ For iPad use over a local HTTP connection, enter the pairing code if the browser
 
 **Family hub** shows a local clock, world clocks, weather and date above a two-day schedule and groceries. Select **Show on shared screens** when adding a shopping item in Companion. Portrait screens show a month calendar, an analog Tokyo clock, a grocery count and shared chores. Open [the sample household](https://home.ashiq.app/?demo=1) for a populated preview. Rotate your phone to switch layouts. The display can rotate through boards, or you can change boards with the arrow keys or a swipe. The iPad Full touch setting enables list checks with a five-second undo. View only allows navigation and expansion. Off ignores touch gestures. Scheduled night mode shows a dim clock. Keep screen awake requests browser wake lock where supported.
 
-The hosted Worker sends change notifications over WebSocket. The local server uses server-sent events. The display fetches the latest authorized snapshot after a notification and also refreshes periodically. A production kiosk caches its last board and public app assets for offline use. Browser storage and device power settings affect offline availability.
+The hosted Worker sends change notifications over WebSocket. The local server uses server-sent events. The display fetches the latest authorized snapshot after a notification and also refreshes periodically. At startup, an online TV checks its assignment before showing a board. If the connection fails, a production kiosk can open its saved board for up to 72 hours after its last verification. Browser storage and device power settings affect offline availability.
 
 ## Local household storage
 

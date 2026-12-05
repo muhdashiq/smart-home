@@ -5,14 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#e6eae3">
     <meta name="description" content="Home Display brings your household clocks, calendar and shared lists onto one screen.">
+    <link rel="stylesheet" href="/src/launch.css">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/icon-192.png">
     <link rel="apple-touch-icon" href="/icon-192.png">
     <title>Home Display</title>
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>Home Display needs JavaScript to show the dashboard.</noscript>
+    <div id="root"><main class="launch-screen"><p role="status">Loading household display…</p></main></div>
+    <noscript><style>#root { display: none; }</style>Home Display needs JavaScript to show the dashboard.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

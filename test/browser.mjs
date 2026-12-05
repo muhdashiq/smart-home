@@ -7,10 +7,12 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { testCompanionInstall } from './companion-install-browser.mjs';
 import { testResponsiveInputs } from './responsive-inputs-browser.mjs';
+import { testStartup } from './startup-browser.mjs';
 import { testPrepare } from './prepare-browser.mjs';
 
 const installOnly = process.argv[2] === '--companion-install';
-const publicOrigin = installOnly && process.argv[3] ? new URL(process.argv[3]).origin : undefined;
+const startupOnly = process.argv[2] === '--startup';
+const publicOrigin = (installOnly || startupOnly) && process.argv[3] ? new URL(process.argv[3]).origin : undefined;
 const server = publicOrigin ? undefined : spawn(process.execPath, [new URL('./worker.mjs', import.meta.url).pathname, 'serve'], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
 const profile = mkdtempSync(join(tmpdir(), 'home-display-test-'));
 const executable = process.env.CHROME_BIN || (process.platform === 'darwin'
@@ -78,6 +80,8 @@ async function testBrowser() {
     return result.result.value;
   }
 
+  if (!installOnly) await testStartup({ command, events, evaluate, waitFor, origin });
+  if (startupOnly) return;
   await testCompanionInstall({ command, browserCommand, evaluate, waitFor, origin, server });
   if (installOnly) return;
 

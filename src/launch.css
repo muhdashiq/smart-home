@@ -1,0 +1,20 @@
+/* Linked from each document so the launch surface is ready before JavaScript. */
+body { margin: 0; }
+
+.launch-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 1.5rem;
+  background: #e6eae3;
+  color: #1b1f1d;
+  color-scheme: light;
+  font: 400 1rem/1.5 system-ui, sans-serif;
+  text-align: center;
+}
+
+.launch-screen p { margin: 0; }
