@@ -104,9 +104,9 @@ export function useDeviceFleet({ enabled = true, refresh = 0, busy = false, onAc
   return { account, setAccount, loadError };
 }
 
-export function CompanionHome({ state, select, add, openDevice, openProfile, onAccessChange }) {
+export function CompanionHome({ state, select, add, openDevice, openRemote, openProfile, onAccessChange }) {
   const manage = !state.member;
-  const { account, loadError } = useDeviceFleet({enabled: manage, onAccessChange});
+  const { account, loadError } = useDeviceFleet({onAccessChange});
   const devices = account?.devices || [];
   const now = new Date();
   const today = householdDate(undefined, now);
@@ -114,23 +114,8 @@ export function CompanionHome({ state, select, add, openDevice, openProfile, onA
     .sort((a,b) => a.startAt.localeCompare(b.startAt));
   const list = state.lists.find(item => item.id === 'family') || state.lists[0];
   const openItems = state.shopping.filter(item => item.showOnDisplay === true && item.visibility !== 'private' && !item.completedAt).length;
-  const [night, setNight] = useState(false);
-  const [nightId, setNightId] = useState('');
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState('');
-  async function startNight(event) {
-    event.preventDefault();
-    const chosen = devices.find(d => d.id === nightId) || devices[0];
-    if (!chosen) return;
-    setSending(true);
-    try {
-      const reply = await householdRequest('devices', 'POST', {type:'action', ids:[chosen.id], kind:'mode', value:'sleep', minutes:30});
-      setNotice(reply.results?.[0]?.status === 'unavailable' ? 'This display is unavailable.' : 'Night mode queued for ' + chosen.name + '.');
-      setNight(false);
-    } catch (error) {
-      if (error.status === 401) onAccessChange(); else setNotice(error.message);
-    } finally { setSending(false); }
-  }
+  const [choosingRemote, setChoosingRemote] = useState(false);
+  const [remoteId, setRemoteId] = useState('');
   const card = (profile, label, secondary, onClick, key) => <button className="comp-display-card" key={key} onClick={onClick}>
     <MiniBoard profile={profile}/><strong>{label}</strong>{secondary}
   </button>;
@@ -149,14 +134,16 @@ export function CompanionHome({ state, select, add, openDevice, openProfile, onA
     <section aria-label="Quick actions"><div className="comp-quick">
       <button onClick={() => add('tasks', list)}><Icon name="Add"/>Add to list</button>
       <button onClick={() => add('events')}><Icon name="Calendar"/>Add event</button>
-      {manage && <button disabled={!devices.length} onClick={() => { setNight(!night); setNotice(''); }} aria-expanded={night}><Icon name="Night"/>Night mode</button>}
+      <button onClick={() => devices.length === 1 ? openRemote(devices[0].id) : setChoosingRemote(!choosingRemote)}
+        aria-expanded={devices.length === 1 ? undefined : choosingRemote}><Icon name="Switch"/>Remote</button>
     </div>
-    {night && <form className="edit-form" onSubmit={startNight}><label>Display for night mode
-      <select value={devices.some(d => d.id === nightId) ? nightId : devices[0]?.id || ''} onChange={e => setNightId(e.target.value)}>
-        {devices.map(d => <option value={d.id} key={d.id}>{d.name}</option>)}</select></label>
-      <div className="form-actions"><button className="primary" disabled={sending || !devices.length}>Start for 30 minutes</button>
-        <button type="button" disabled={sending} onClick={() => setNight(false)}>Cancel</button></div></form>}
-    {notice && <p role="status" className="planner-message">{notice}</p>}</section>
+    {choosingRemote && (devices.length ? <form className="edit-form" onSubmit={e => {
+      e.preventDefault(); openRemote(devices.find(device => device.id === remoteId)?.id || devices[0].id);
+    }}><label>Choose a display<select value={devices.some(d => d.id === remoteId) ? remoteId : devices[0].id} onChange={e => setRemoteId(e.target.value)}>
+      {devices.map(d => <option value={d.id} key={d.id}>{d.name}</option>)}</select></label>
+      <button className="primary">Open remote</button></form> : <div role="status">{!account ? loadError || 'Loading displays…' : manage ?
+        <button onClick={() => select('scan')}>Pair your first display</button> : 'A household operator can pair a display to enable its remote.'}</div>)}
+    </section>
     <section className="comp-today"><div className="comp-section-title"><h2>Today</h2><span>On shared displays</span></div>{events.length ? events.map(event => <button key={event.id} onClick={() => select('events')}>
         <time dateTime={event.startAt}>{new Date(event.startAt).toLocaleTimeString(undefined, {hour:'2-digit',minute:'2-digit',hour12:false})}</time>
         <strong>{event.title}</strong><i className="comp-event-dot" aria-hidden="true"/></button>) : <p>No shared events today.</p>}

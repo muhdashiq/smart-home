@@ -1,3 +1,4 @@
+import { earlierRelease } from './widget-library.js';
 import { validSchedule } from './fleet-scenes.js';
 import { validFamilyTiles } from './family-tiles.js';
 import { validCustomViews, validWidgetLibrary } from './widget-catalog.js';
@@ -87,6 +88,14 @@ export function validScreen(screen) {
   return Boolean(screen && screen.layoutRevision === defaultScreen.layoutRevision && screen.widgets === undefined && isDisplayId(screen.id)
     && typeof screen.name === 'string' && screen.name.trim().length > 0 && screen.name.length <= 80
     && validWidgetLibrary(screen.widgetLibrary)
+    && (screen.autoWidgetUpdates === undefined || typeof screen.autoWidgetUpdates === 'boolean')
+    && (screen.widgetPins === undefined || (screen.widgetPins && typeof screen.widgetPins === 'object'
+      && !Array.isArray(screen.widgetPins) && Object.entries(screen.widgetPins).every(([type,version]) =>
+        !!earlierRelease(type,version) && screen.widgetLibrary?.[type] === version)))
+    && (screen.widgetGrants === undefined || (screen.widgetGrants && typeof screen.widgetGrants === 'object'
+      && !Array.isArray(screen.widgetGrants) && Object.entries(screen.widgetGrants).every(([type,caps]) =>
+        Object.hasOwn(screen.widgetLibrary || {},type) && Array.isArray(caps) && caps.length <= 32
+        && caps.every(cap => typeof cap === 'string' && /^[a-zA-Z][a-zA-Z0-9]{0,48}$/.test(cap)))))
     && (screen.customViews === undefined || validCustomViews(screen.customViews))
     && validFamilyTiles(screen.familyTiles, screen.customViews)
     && validOptions(screen.views, [...viewOptions, ...(screen.customViews || []).map(view => [view.id, view.name])])

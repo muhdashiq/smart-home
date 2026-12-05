@@ -4,6 +4,7 @@ import ProfileLibrary from './ProfileLibrary';
 import AppInstall from './AppInstall';
 import { Icon } from './Companion';
 import { widgetCatalog } from './widget-catalog';
+import HouseholdInvite from './HouseholdInvite';
 
 function Group({ title, count, children }) {
   return <section className="comp-group"><div className="comp-section-title"><h2>{title}</h2>{count && <span>{count}</span>}</div>
@@ -57,19 +58,20 @@ export function CompanionContent({ state, select, openList, create, save, busy }
 export function CompanionHousehold({ state, select, addPerson, onSave, onEdit }) {
   const [menu, setMenu] = useState(false);
   const [panel, setPanel] = useState('');
-  if (panel === 'library') return <ProfileLibrary profiles={state.displays} onSave={onSave} onEdit={onEdit} onBack={() => setPanel('')}/>;
+  if (panel === 'library') return <ProfileLibrary member={state.member} profiles={state.displays} onSave={onSave} onEdit={onEdit} onBack={() => setPanel('')}/>;
   if (panel === 'presence') return <HouseholdPresence back={() => setPanel('')} member={state.member} profiles={state.displays}/>;
+  if (panel === 'invite' && !state.member) return <HouseholdInvite people={state.people} addPerson={addPerson} back={() => setPanel('')}/>;
   if (panel === 'settings' && !state.member) return <AppearancePresets back={() => setPanel('')}/>;
   return <div className="comp-collection comp-household">
     <header className="comp-landing-head"><h1>Household</h1><button className="comp-pill" aria-expanded={menu} onClick={() => setMenu(!menu)}>Our home ⌄</button></header>
     {menu && <div className="comp-menu"><button onClick={() => select('account')}>Account</button><button onClick={() => select('people')}>Manage people</button></div>}
-    <Group title="Members" count={state.people.length + (state.people.length === 1 ? ' person' : ' people')}>
+    <Group title="Members" count={<button className="comp-link" onClick={() => setPanel('presence')}>Who’s home</button>}>
       {state.people.map((person, index) => <button key={person.id} className="comp-person" onClick={() => select('people')}>
         <span className={'comp-initial tone-' + index % 4}>{person.name.trim().charAt(0).toUpperCase()}</span><span className="comp-row-label">
           <strong>{person.name}{person.id === state.member ? ' (you)' : ''}</strong><small>Household profile</small></span><span className="comp-badge">Member</span></button>)}
       {!state.people.length && <p className="comp-group-empty">No household members yet.</p>}
     </Group>
-    {!state.member && <button className="comp-invite" onClick={addPerson}><Icon name="Add" size={17}/> Add someone</button>}
+    {!state.member && <button className="comp-invite" onClick={() => setPanel('invite')}><Icon name="Add" size={17}/> Invite someone</button>}
     <Group title="Widgets in this household">{['First-party','Third-party'].map((label, i) => {
       const packages = Object.values(widgetCatalog).filter(widget => widget.packageId.startsWith('home-display/') === (i === 0));
       return packages.length ? <details key={label} className="comp-widget-group"><summary><span>{label}</span>
@@ -79,7 +81,6 @@ export function CompanionHousehold({ state, select, addPerson, onSave, onEdit })
     })}</Group>
     <Group title="Manage household">
       <Row title="Widget library" detail="Browse widgets and manage installed packages" icon="Content" open={() => setPanel('library')}/>
-      <Row title="Who’s home" detail="Member check-ins and privacy" icon="Household" open={() => setPanel('presence')}/>
       {!state.member && <Row title="Household settings" detail="Household defaults and room presets" icon="Settings" open={() => setPanel('settings')}/>}
     </Group>
     <a className="comp-link" href="/screens/">Explore sample screens</a>

@@ -94,3 +94,17 @@
   .handoff-board .hour-condition { font-size:clamp(1rem,12cqi,1.35rem); }
   .handoff-board .weather-summary, .handoff-board .rain, .handoff-board .daily { font-size:.8rem; }
 }
+
+.weather-representation { display:flex; flex-direction:column; gap:.45em; min-width:0; min-height:0; overflow:hidden; }
+.weather-rain-chart,.weather-week { margin:0;padding:0;list-style:none;min-height:0; }
+.weather-rain-chart { display:flex; flex:1; gap:2%; }
+.weather-rain-chart li { display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;gap:.2em;font-size:clamp(8px,1.2vw,22px); }
+.weather-bar-track { display:flex;align-items:flex-end;flex:1;width:50%;min-height:12px; }
+.weather-bar-track i { display:block;width:100%;border-radius:.25em;background:var(--accent,#2458c6); }
+.weather-week { display:grid; flex:1; align-content:space-evenly; gap:.12em; }
+.weather-week li { display:flex;align-items:center;justify-content:space-between;gap:.4em; }
+.weather-week.week-W,.weather-week.week-wide { grid-auto-flow:column; }
+.weather-week.week-W li,.weather-week.week-wide li { flex-direction:column; }
+.weather-ambient { justify-content:center;background:linear-gradient(135deg,#294769,#47688c);color:white; }
+.weather-ambient .eyebrow,.weather-ambient .weather-status { color:inherit; }
+.ambient-degrees { font-size:clamp(2rem,10vmin,9rem);line-height:1; }

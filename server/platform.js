@@ -2,7 +2,7 @@ import { findTheme } from '../src/themes.js';
 import { migrateStoredThemes } from './theme-migration.js';
 import { GuestNetworks, validGuestNetwork } from './guest-wifi.js';
 import { fleetHealth, initializeHealth, recordHealth } from './fleet-health.js';
-import { effectiveKidsMode, applyFleetCommand, copyDeviceSettings, fleetCommand, initializeFleet, renderMoments } from './fleet-commands.js';
+import { effectiveKidsMode, applyFleetCommand, copyDeviceSettings, fleetCommand, initializeFleet, maxMomentImageLength, purgeExpiredMoments, renderMoments } from './fleet-commands.js';
 import { scheduledScene, validSchedule } from '../src/fleet-scenes.js';
 import { HouseholdPreferences } from './household-preferences.js';
 import { retireStoredBoards, cleanBoardReferences } from './retire-boards.js';
@@ -12,6 +12,8 @@ import { makeSlotBoard, suggestedFill } from '../src/slot-boards.js';
 import { changeDisplayedTask } from './display-check.js';
 import { defaultScreen, validScreen } from '../src/display-settings.js';
 import { ListMembers, memberKey, validMemberCode } from './list-members.js';
+import { memberPackageTypes, placedPackageTypes, recordPlacements } from '../src/widget-library.js';
+import { initWidgetRequests, widgetRequests } from './widget-requests.js';
 import { mergeLists, plannerView } from './task-lists.js';
 import { TodoistConnections, widgetConnection } from './todoist.js';
 import config from '../public/household.json';
@@ -25,7 +27,7 @@ const displaySessionAge = 365 * 24 * 60 * 60;
 const pairingAge = 10 * 60;
 const deviceIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const encoder = new TextEncoder();
-const customTarget = value => typeof value === 'string' && /^(view-[a-z0-9-]{1,40}|w-[a-f0-9]{32})$/.test(value);
+const customTarget = value => typeof value === 'string' && /^(view-[a-z0-9-]{1,40}|w-[a-f0-9]{32}|hub-(clock|world|weather|date|agenda|groceries))$/.test(value);
 const initialState = {
   revision: 0,
   ...Object.fromEntries(collections.map((name) => [name, []])),
@@ -184,7 +186,7 @@ async function pairDisplay(request, env, action) {
   if (['pair-approve', 'pair-lookup', 'pair-cancel'].includes(action) && !await hasPlannerSession(request, env)) {
     return send(401, { error: 'Unlock Planner to pair a device.' });
   }
-  const body = await readJson(request, 1024);
+  const body = await readJson(request, action === 'pair-approve' ? 256_000 : 1024);
   if (action === 'pair-lookup') {
     const pairing = await household.lookupPairing(body?.shortCode, body?.id);
     return pairing ? send(200, pairing) : send(410, { error: 'This code has expired or the display is already set up.' });
@@ -209,7 +211,12 @@ async function pairDisplay(request, env, action) {
     if (typeof room !== 'string' || room.length > 60 || (profileId && !isDisplayId(profileId))
       || body.theme && !findTheme(body.theme)
       || body.template && body.template !== 'family' && !layoutChoices.some(([id]) => id === body.template)) return send(400, { error: 'Check the room, board and theme.' });
-    const approved = await household.approveDevice(deviceId, name || 'Display ' + deviceId.slice(0, 8).toUpperCase(), pairUntil, room.trim(), profileId, body.template, body.theme);
+    const boards = body.boards;
+    if (boards !== undefined && (profileId || body.template || !Array.isArray(boards) || !boards.length ||
+      !validScreen({ ...defaultScreen, views: boards.map(board => board?.id), customViews: boards }))) {
+      return send(400, { error: 'Choose up to 12 valid boards with compatible blocks.' });
+    }
+    const approved = await household.approveDevice(deviceId, name || 'Display ' + deviceId.slice(0, 8).toUpperCase(), pairUntil, room.trim(), profileId, body.template, body.theme, boards);
     if (!approved) return send(410, { error: 'This pairing is no longer available. Generate a new QR code on the device.' });
     return send(200, { approved: true });
   }
@@ -234,6 +241,7 @@ export const householdService = Base => class extends Base {
     this.preferences = new HouseholdPreferences(ctx.storage.sql);
     initializeFleet(ctx.storage.sql);
     initializeHealth(ctx.storage.sql);
+    initWidgetRequests(ctx.storage.sql);
     this.members = new ListMembers((query, ...args) => ctx.storage.sql.exec(query, ...args).toArray());
     this.todoist = new TodoistConnections((query, ...args) => ctx.storage.sql.exec(query, ...args).toArray(), env);
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS display_checks (device TEXT, operation TEXT, task TEXT, completed INTEGER, expires INTEGER, PRIMARY KEY(device, operation))');
@@ -302,6 +310,10 @@ export const householdService = Base => class extends Base {
     return res;
   }
 
+  libraryRequests(member, input) {
+    return this.ctx.storage.transactionSync(() => widgetRequests(this,member,input));
+  }
+
   memberFor(key) {
     const id = this.members.find(key);
     return id && this.read().people.some(p => p.id === id) ? id : '';
@@ -358,22 +370,26 @@ export const householdService = Base => class extends Base {
     return Boolean(this.ctx.storage.sql.exec('SELECT 1 FROM pairing_codes WHERE challenge = ? AND claimed = 1', id).toArray().length);
   }
 
-  approveDevice(id, name, pairUntil, room, profileId, template, theme) {
+  approveDevice(id, name, pairUntil, room, profileId, template, theme, boards) {
     const now = Math.floor(Date.now() / 1000);
     if (pairUntil <= now) return false;
     const sql = this.ctx.storage.sql;
     return this.ctx.storage.transactionSync(() => {
       const state = this.read();
-      if (profileId && !state.displays.some(profile => profile.id === profileId)) return false;
-      if (template && state.displays.length >= 50) return false;
+      const pending = sql.exec('SELECT 1 FROM pairing_codes WHERE challenge LIKE ? AND expires > ? AND claimed >= 0', id + '.%', now).toArray();
+      if (!pending.length || (profileId && !state.displays.some(profile => profile.id === profileId))) return false;
+      if ((template || boards) && state.displays.length >= 50) return false;
       sql.exec('DELETE FROM display_devices WHERE expires <= ? OR (pair_until <= ? AND (revoked = 1 OR connected = 0))', now, now);
       const inserted = sql.exec('INSERT OR IGNORE INTO display_devices (id, name, added_at, pair_until, expires) VALUES (?, ?, ?, ?, ?) RETURNING id',
         id, name, now, pairUntil, pairUntil + displaySessionAge - pairingAge).toArray();
       if (!inserted.length) return false;
-      if (template) {
+      if (template || boards) {
         profileId = 'screen-' + id;
         const profile = { ...defaultScreen, id: profileId, name, theme: theme || 'daylight' };
-        if (template !== 'family') {
+        if (boards) {
+          profile.customViews = boards;
+          profile.views = boards.map(board => board.id);
+        } else if (template !== 'family') {
           let board = makeSlotBoard(template);
           for (const orientation of Object.keys(board.slots)) board = suggestedFill(board, orientation, state.people);
           profile.customViews = [board];
@@ -396,6 +412,7 @@ export const householdService = Base => class extends Base {
   }
 
   store(state) {
+    state.displays = state.displays.map(recordPlacements);
     state.revision++;
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO household (id, revision, data) VALUES (1, ?, ?)', state.revision, JSON.stringify(state));
   }
@@ -448,13 +465,14 @@ export const householdService = Base => class extends Base {
     const now = Date.now();
     const seconds = Math.floor(now / 1000);
     const sql = this.ctx.storage.sql;
+    purgeExpiredMoments(sql, now);
     const devices = sql.exec(`SELECT d.id, d.name, d.connected, s.room, s.profile_id AS profileId,
       a.settings AS appearance, s.last_seen AS lastSeen, s.build, s.reported_mode AS mode, s.reported_view AS view
       FROM display_devices d LEFT JOIN display_device_settings s ON s.device_id = d.id
       LEFT JOIN device_appearance a ON a.device_id = d.id
       WHERE d.revoked = 0 AND d.expires > ? AND (d.connected = 1 OR d.pair_until > ?)
       ORDER BY d.added_at DESC, d.id`, seconds, seconds).toArray();
-    const actions = sql.exec(`SELECT a.device_id AS deviceId, a.kind, a.value, a.expires, a.status
+    const actions = sql.exec(`SELECT a.device_id AS deviceId, a.kind, CASE WHEN a.kind != 'moment' THEN a.value END AS value, a.expires, a.status
       FROM display_device_actions a JOIN display_devices d ON d.id = a.device_id WHERE d.revoked = 0 AND d.expires > ?`, seconds).toArray();
     const presets = this.preferences.presets();
     const health = fleetHealth(sql, now);
@@ -483,7 +501,12 @@ export const householdService = Base => class extends Base {
   previewDevice(id) {
     const device = this.listDevices().find(device => device.id === id);
     if (!device) return null;
-    const actions = device.actions.filter(action => action.kind !== 'reload' && action.expires > Date.now() && ['pending','applied'].includes(action.status));
+    const actions = device.actions.filter(action => !['reload','moment'].includes(action.kind) && action.expires > Date.now() && ['pending','applied'].includes(action.status));
+    // An upload is delivered only to its paired recipient. Existing album, note
+    // and timer moments can also appear in the Companion's board preview.
+    actions.push(...this.ctx.storage.sql.exec(`SELECT kind,id,value,expires FROM display_device_actions
+      WHERE device_id=? AND kind='moment' AND expires>? AND status IN ('pending','applied')
+      AND json_type(value,'$.image') IS NULL`, id, Date.now()).toArray());
     const state = this.read();
     const profileId = device.profileId || 'default';
     if (!actions.some(action => action.kind === 'view') && device.view && device.mode !== 'sleep') {
@@ -502,17 +525,20 @@ export const householdService = Base => class extends Base {
     return state ? displayState(state, device.profile || 'default', false, appearance) : { unchanged: true };
   }
 
-  updateDevices(ids, change) {
+  updateDevices(ids, change, senderId) {
     const sql = this.ctx.storage.sql;
     const now = Date.now();
     return this.ctx.storage.transactionSync(() => {
       if (change.type === 'assign' && !this.read().displays.some(({ id }) => id === change.profileId)) return { missingProfile: true };
       const token = crypto.randomUUID();
+      const senderName = change.kind === 'moment' && senderId
+        ? this.read().people.find(person => person.id === senderId)?.name
+        : undefined;
       const photoTargets = change.content?.kind === 'photo' ? new Map(this.listDevices().map(device => [device.id, device.kidsMode])) : null;
       const copyDevices = change.type === 'copy' ? this.listDevices() : null;
       const photos = photoTargets ? this.read().photos : [];
       const results = ids.map((id) => {
-        const device = sql.exec(`SELECT s.profile_id AS profile FROM display_devices d LEFT JOIN display_device_settings s ON d.id = s.device_id WHERE d.id = ? AND revoked = 0 AND expires > ?
+        const device = sql.exec(`SELECT d.name, s.profile_id AS profile FROM display_devices d LEFT JOIN display_device_settings s ON d.id = s.device_id WHERE d.id = ? AND revoked = 0 AND expires > ?
           AND (connected = 1 OR pair_until > ?)`, id, Math.floor(now / 1000), Math.floor(now / 1000)).toArray()[0];
         if (!device) return { id, status: 'unavailable' };
         if (copyDevices) return copyDeviceSettings(this, sql, id, change, copyDevices);
@@ -534,7 +560,8 @@ export const householdService = Base => class extends Base {
             ON CONFLICT (device_id) DO UPDATE SET room = excluded.room`, id, change.room);
           sql.exec("INSERT INTO device_appearance VALUES (?,1,'{}') ON CONFLICT(device_id) DO UPDATE SET revision=revision+1", id);
         } else {
-          return applyFleetCommand(sql, id, change, now, token, {kidsMode:photoTargets?.get(id), photos});
+          return applyFleetCommand(sql, id, change, now, token, {kidsMode:photoTargets?.get(id), photos,
+            senderName, deviceName:device.name, singleTarget:ids.length === 1});
         }
         return { id, status:'saved' };
       });
@@ -552,6 +579,7 @@ export const householdService = Base => class extends Base {
       WHERE d.id = ? AND d.connected = 1 AND d.revoked = 0 AND d.expires > ?`, id, Math.floor(now / 1000)).toArray()[0];
     if (!device) return null;
 
+    purgeExpiredMoments(sql, now);
     recordHealth(sql, id, report, now);
     const profile = device.profileId || (this.read().displays.some(({ id }) => id === report.bookmark) ? report.bookmark : 'default');
     if (report.view && !availableBoardTarget(this.read().displays.find(p => p.id === profile), report.view)) report.view = null;
@@ -599,19 +627,33 @@ export const householdService = Base => class extends Base {
       const assigned = sql.exec(`SELECT DISTINCT s.profile_id AS id FROM display_device_settings s JOIN display_devices d ON d.id = s.device_id
         WHERE d.revoked = 0 AND d.expires > ? AND s.profile_id IS NOT NULL`, Math.floor(Date.now() / 1000)).toArray();
       if (assigned.some(({ id }) => !candidate.displays.some((display) => display.id === id))) return { profileInUse: true };
-      const changes = mergeLists(this.read(), candidate, member);
+      const previous = this.read();
+      if (member) {
+        for (const profile of candidate.displays) {
+          const existing = previous.displays.find(item => item.id === profile.id);
+          if (!existing) return { unapprovedWidget:true };
+          const allowed = memberPackageTypes(existing);
+          if ([...placedPackageTypes(profile)].some(type => !allowed.has(type))) return { unapprovedWidget:true };
+        }
+      }
+      const changes = mergeLists(previous, candidate, member);
       if (!changes) return { invalidLists: true };
       const stored = { revision: current + 1, lists: changes.lists };
       for (const name of collections) stored[name] = candidate[name];
+      stored.displays = stored.displays.map(recordPlacements);
       stored.tasks = changes.tasks;
       stored.events = changes.events;
       const people = new Set(stored.people.map(person => person.id));
-      for (const {id} of this.read().people) {
+      for (const {id} of previous.people) {
         if (people.has(id)) continue;
         sql.exec('DELETE FROM member_presence WHERE person=?', id);
+        sql.exec('DELETE FROM widget_requests WHERE person=?', id);
         sql.exec('DELETE FROM presence_uses WHERE person=?', id);
         sql.exec('DELETE FROM presence_arrivals WHERE person=?', id);
         this.members.remove(id);
+      }
+      for (const old of previous.displays) {
+        if (!stored.displays.some(p => p.id === old.id)) sql.exec('DELETE FROM widget_requests WHERE profile=?', old.id);
       }
       cleanBoardReferences(sql, stored);
       sql.exec('INSERT OR REPLACE INTO household (id, revision, data) VALUES (1, ?, ?)', stored.revision, JSON.stringify(stored));
@@ -644,7 +686,8 @@ export default {
       if (action === 'member' && method === 'POST') {
         const body = await readJson(request, 1024);
         const household = env.HOUSEHOLD.getByName('home');
-        const enrolling = body?.action === 'enroll';
+        const inviting = body?.action === 'invite';
+        const enrolling = inviting || body?.action === 'enroll';
         if (enrolling && isMember(request)) return send(403, { error: 'Use the household operator code to enroll a member.' });
         if (!env.PLANNER_CODE || (enrolling && !await hasPlannerSession(request, env))) return send(401, { error: 'Unlock Planner first.' });
         const code = enrolling ? crypto.randomUUID().replaceAll('-', '') : body?.code;
@@ -653,6 +696,7 @@ export default {
         const key = await memberKey(token);
         if (enrolling) {
           if (!await household.enrollMember(body.person, key)) return send(409, { error: 'Choose an unregistered family member, or sign in with your existing member code.' });
+          if (inviting) return send(200, {code});
         } else if (!await household.memberFor(key)) return send(401, { error: 'Check your member code.' });
         const expires = Math.floor(Date.now() / 1000) + sessionAge;
         const value = expires + '.' + await signature(env.PLANNER_CODE, 'member-' + token, expires) + '~' + token;
@@ -662,7 +706,7 @@ export default {
         return send(200, { unlocked: false }, { 'Set-Cookie': cookie('planner', '', 0) });
       }
 
-      if (['appearance-presets', 'presence', 'presence-network'].includes(action) && ['GET', 'POST'].includes(method)) {
+      if (['appearance-presets', 'presence', 'presence-network', 'widget-requests'].includes(action) && ['GET', 'POST'].includes(method)) {
         if (!await hasPlannerSession(request, env)) return send(401, { error: 'Unlock Companion first.' });
         const household = env.HOUSEHOLD.getByName('home');
         const token = sessionCookie(request, 'planner').split('~')[1];
@@ -679,6 +723,11 @@ export default {
         if (action === 'appearance-presets' && member) return send(403, { error: 'Household settings require operator access.' });
         const input = method === 'POST' ? await readJson(request, 2048) : null;
         if (method === 'POST' && (!input || typeof input !== 'object' || Array.isArray(input))) return send(400, { error: 'Check your settings.' });
+        if (action === 'widget-requests') {
+          const query = method === 'GET' ? {action:'list',profile:url.searchParams.get('profile')} : input;
+          const result = await household.libraryRequests(member,query);
+          return send(result.status,result.body);
+        }
         if (action === 'presence') {
           const result = await household.householdPresence(member, input);
           return send(result.status, result.body);
@@ -720,19 +769,44 @@ export default {
       }
       if (action === 'devices' && ['GET', 'POST', 'DELETE'].includes(method)) {
         if (!await hasPlannerSession(request, env)) return send(401, { error: 'Unlock Planner to manage devices.' });
-        if (isMember(request) && method !== 'GET') return send(403, { error: 'Device controls require the household operator code.' });
+        const memberSession = sessionCookie(request, 'planner')?.split('~')[1];
+        const restricted = () => send(403, { error: 'Display settings require the household operator code.' });
+        if (memberSession && method === 'DELETE') return restricted();
         if (method === 'GET') {
           const devices = await env.HOUSEHOLD.getByName('home').listDevices();
+          if (memberSession) {
+            const remoteDevices = devices.map(({id, name, connected, room, profileId, lastSeen, mode, view, appearance, kidsMode, actions}) =>
+              ({id, name, connected, room, profileId, lastSeen, mode, view, kidsMode,
+                appearance: {theme: appearance.theme, brightness: appearance.brightness},
+                actions: actions.filter(action => ['view', 'mode', 'brightness', 'scene'].includes(action.kind))}));
+            return send(200, {available:false, devices:remoteDevices});
+          }
           return send(200, { available: Boolean(env.DISPLAY_CODE), devices });
         }
         if (method === 'POST') {
-          const body = await readJson(request, 8192);
+          const body = await readJson(request, maxMomentImageLength + 8192);
           if (!Array.isArray(body?.ids) || !body.ids.length || body.ids.length > 50 || !body.ids.every(validDeviceId)) {
             return send(400, { error: 'Select up to 50 devices.' });
           }
+          if (memberSession) {
+            if (body.type === 'undo') {
+              const match = /^([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(body.token);
+              if (!match || !await equal(match[2], await signature(env.PLANNER_CODE, 'remote-' + memberSession, match[1]))) return restricted();
+              body.token = match[1];
+            } else if (body.type !== 'action' || !['view','mode','brightness','scene','moment','clearMoment'].includes(body.kind)) {
+              return restricted();
+            }
+          }
           const change = deviceChange(body);
           if (!change) return send(400, { error: 'Check the display settings and try again.' });
-          const result = await env.HOUSEHOLD.getByName('home').updateDevices([...new Set(body.ids)], change);
+          const household = env.HOUSEHOLD.getByName('home');
+          const senderId = memberSession && change.kind === 'moment' ? await household.memberFor(await memberKey(memberSession)) : undefined;
+          const result = await household.updateDevices([...new Set(body.ids)], change, senderId);
+          if (memberSession && result.results?.some(row => row.undoToken)) {
+            const token = result.results.find(row => row.undoToken).undoToken;
+            const signed = token + '.' + await signature(env.PLANNER_CODE, 'remote-' + memberSession, token);
+            for (const row of result.results) if (row.undoToken) row.undoToken = signed;
+          }
           return result.missingProfile ? send(409, { error: 'This display profile no longer exists.' }) : send(200, result);
         }
         const id = url.searchParams.get('id');
@@ -812,6 +886,7 @@ export default {
         if (!validState(body)) return send(400, { error: 'Check your household data and try again.' });
         const saved = await household.save(body, member);
         if (!saved) return send(409, { error: 'Someone saved a change on another device. Reload household data and try again.' });
+        if (saved.unapprovedWidget) return send(403, {error:'Request the widget in the household library before adding it to this profile.'});
         if (saved.invalidLists) return send(409, { error: 'List access changed. Reload Planner and try again.' });
         if (saved.profileInUse) return send(409, { error: 'Assign the devices using this profile to another profile before removing it.' });
         return send(200, { ...plannerView(saved, member), transport });

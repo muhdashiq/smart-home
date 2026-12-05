@@ -1,4 +1,5 @@
 import { citiesFitSize } from './widgets/clock/capacity.js';
+import { approveLibrary, memberPackageTypes } from './widget-library';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { dimensions } from './board-layout';
@@ -25,7 +26,7 @@ function useDialog(onBack) {
   return { ref, onCancel: event => { event.preventDefault(); onBack(); } };
 }
 
-export default function SpatialEditor({ profile, assigned = [], lists = [], onCancel, onDone, busy }) {
+export default function SpatialEditor({ member, profile, assigned = [], lists = [], onCancel, onDone, busy }) {
   const [original] = useState(profile);
   const title = 'Family hub';
   const [widgetLibrary,setWidgetLibrary] = useState(original.widgetLibrary);
@@ -69,7 +70,7 @@ export default function SpatialEditor({ profile, assigned = [], lists = [], onCa
   async function save() {
     if (widgetLibrary === original.widgetLibrary && tiles === (familyTilesFor(original))) { onCancel(); return; }
     const next = { ...original, familyTiles: tiles };
-    if (await onDone({...next,widgetLibrary}) === false) setMessage('Could not save this board. Your draft is still open.');
+    if (await onDone(widgetLibrary === original.widgetLibrary ? next : approveLibrary(next,widgetLibrary)) === false) setMessage('Could not save this board. Your draft is still open.');
   }
   function drop(event,tile) {
     const start = drag.current;
@@ -94,7 +95,7 @@ export default function SpatialEditor({ profile, assigned = [], lists = [], onCa
   const preset = picked?.native && picked.id === 'world' && !picked.settings
     ? { cities:['New York','Dubai','Tokyo'], format:'24-hour' } : picked?.settings;
   return createPortal(<dialog {...modal} tabIndex={-1} className={'spatial-editor spatial-' + page} aria-label={'Edit ' + title}>
-    {page === 'picker' ? <WidgetLibrary viewName={title} onBack={back} onAdd={add} lists={lists} profile={{...original,widgetLibrary}} onLibraryChange={setWidgetLibrary}
+    {page === 'picker' ? <WidgetLibrary permitted={member ? memberPackageTypes(original) : undefined} viewName={title} onBack={back} onAdd={add} lists={lists} profile={{...original,widgetLibrary}} onLibraryChange={member ? undefined : setWidgetLibrary}
       fits={tile => tiles.length < 12 && fit([...tiles,tile])} /> :
     page === 'clock' ? <ClockSettings widget={{...picked,settings:preset}} timeZone={profile.timeZone || undefined}
       clockFormat={profile.clockFormat} onBack={back} onChange={next => { update({...picked,settings:next.settings}); setPage('board'); }}/> :

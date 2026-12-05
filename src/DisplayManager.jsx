@@ -109,7 +109,7 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, li
     <header className="composer-actions"><button type="button" onClick={onCancel} disabled={busy}>Cancel</button>
       <button type="submit" className="primary" disabled={busy}>Done</button></header>
     {validation && <p role="status">{validation}</p>}
-    <ViewBuilder direct people={people} lists={lists} assigned={assigned} initialView={initialView} draft={draft} onChange={setDraft} invalidView={invalidView}/>
+    <ViewBuilder member={member} direct people={people} lists={lists} assigned={assigned} initialView={initialView} draft={draft} onChange={setDraft} invalidView={invalidView}/>
   </form>;
 
   return <form className="edit-form display-editor" onSubmit={submit}>
@@ -123,7 +123,7 @@ function DisplayEditor({ display, displays, assigned, busy, onSave, onCancel, li
       </div>
     </div>
     {validation && <p className="planner-message" role="status">{validation}</p>}
-    <ViewBuilder people={people} assigned={assigned} initialView={initialView} lists={lists} draft={draft} onChange={setDraft} invalidView={invalidView} />
+    <ViewBuilder member={member} people={people} assigned={assigned} initialView={initialView} lists={lists} draft={draft} onChange={setDraft} invalidView={invalidView} />
     {!member && <details className="profile-settings"><summary>Profile settings</summary>
     <div className="form-grid">
       <label>Clock time zone<input value={draft.timeZone || ''} maxLength={80} placeholder="Household default"
@@ -188,7 +188,7 @@ export default function DisplayManager({ displays, editing, setEditing, busy, on
   }, [member]);
   const assignedTo = id => devices.filter(device => (device.profileId || defaultScreen.id) === id);
   const directBoard = initialView === 'family';
-  if (editing && directBoard) return <SpatialEditor key={editing.id + ':' + initialView}
+  if (editing && directBoard) return <SpatialEditor member={member} key={editing.id + ':' + initialView}
     profile={editing} assigned={assignedTo(editing.id)} lists={lists} busy={busy}
     onCancel={() => setEditing(null)} onDone={async screen => {
       const saved = await onSave(screen);

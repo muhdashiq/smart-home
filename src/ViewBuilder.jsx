@@ -1,3 +1,4 @@
+import { approveLibrary } from './widget-library';
 import React, { useEffect, useRef, useState } from 'react';
 import { householdRequest } from './household';
 import { viewOptions } from './display-settings';
@@ -12,7 +13,7 @@ function reordered(items, index, offset) {
   return next;
 }
 
-export default function ViewBuilder({ draft, onChange, invalidView, lists = [], people = [], assigned = [], initialView, direct = false }) {
+export default function ViewBuilder({ member, draft, onChange, invalidView, lists = [], people = [], assigned = [], initialView, direct = false }) {
   const custom = draft.customViews || [];
   const [active, setActive] = useState(initialView || draft.views[0]);
   const [mode, setMode] = useState('edit');
@@ -97,7 +98,7 @@ export default function ViewBuilder({ draft, onChange, invalidView, lists = [], 
         onChange({...draft,customViews:[...custom,...boards],views:[...draft.views,...boards.map(board=>board.id)]});
         selectView(boards[0].id);setNotice(boards.length+' board layouts added to rotation.');
       }}/>}
-      {mode === 'spatial' && <SpatialEditor profile={draft} lists={lists} assigned={assigned}
+      {mode === 'spatial' && <SpatialEditor member={member} profile={draft} lists={lists} assigned={assigned}
         onCancel={() => setMode('edit')} onDone={next => { onChange(next); setMode('edit'); return true; }}/>}
       {mode === 'preview' && <DraftPreview accounts={accounts} draft={draft} view={view || active} onBack={backToEdit}
         onEditWidget={() => selectView(active)} />}
@@ -110,8 +111,8 @@ export default function ViewBuilder({ draft, onChange, invalidView, lists = [], 
         {active === 'family' && <button type="button" onClick={() => setMode('spatial')}>Edit Family hub</button>}
         {view?.layout === 'slots' && <>
           <label>Board name<input name="viewName" maxLength={60} value={view.name} onChange={e=>updateView({name:e.target.value})}/></label>
-          <SlotEditor accounts={accounts} accountError={accountError} people={people} key={view.id} view={view} profile={draft} lists={lists} onChange={next=>updateView(next)}
-            onLibraryChange={widgetLibrary=>onChange({...draft,widgetLibrary})}/>
+          <SlotEditor member={member} accounts={accounts} accountError={accountError} people={people} key={view.id} view={view} profile={draft} lists={lists} onChange={next=>updateView(next)}
+            onLibraryChange={member ? undefined : widgetLibrary=>onChange(approveLibrary(draft,widgetLibrary))}/>
           {!direct && <button type="button" onClick={removeView}>Remove board</button>}
         </>}
       </>}

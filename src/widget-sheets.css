@@ -117,3 +117,16 @@ dialog.widget-sheet .library-row > button:not(.library-item),dialog.widget-sheet
   .widget-picker .ws-catalog-scroll { max-height:40vh; min-height:90px; }
   dialog.widget-picker .ws-picker-sheet { max-height:none; }
 }
+
+.library-board-preview{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(6,18px);gap:3px;padding:8px;border-radius:14px;background:#e6eae3}
+.library-board-preview span{display:grid;place-items:center;border-radius:5px;background:white;color:#1b1f1d;text-align:center;font-size:11px;overflow:hidden}
+.library-collection-row{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.library-collection-row small{display:block}
+.library-collection-actions{display:flex;gap:8px;padding-block:12px}
+.library-collection-actions button{min-height:44px;flex:1;border-radius:12px}
+.library-collection-actions button:last-child{background:#1b1f1d;color:white}
+
+.discover-collections > div { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+dialog.widget-sheet .discover-collections button { min-height:90px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:12px;border-radius:16px;background:#1b1f1d;color:#fff;text-align:left; }
+dialog.widget-sheet .discover-collections button:nth-child(2) {background:#352139;}
+dialog.widget-sheet .discover-collections small {color:inherit;}

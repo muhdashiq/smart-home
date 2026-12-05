@@ -1,4 +1,5 @@
 import { themes } from './themes';
+import PairingBoards from './PairingBoards';
 import { layoutChoices } from './layout-catalog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { householdRequest } from './household';
@@ -60,7 +61,7 @@ function Camera({ onCode, onError }) {
   return <video ref={videoRef} className="tv-scan-video" autoPlay muted playsInline aria-label="QR code camera preview" />;
 }
 
-export default function ScanTv({ onApproved, onAccessChange, onClose, displays = [], startOpen = false }) {
+export default function ScanTv({ onApproved, onAccessChange, onClose, displays = [], people = [], lists = [], startOpen = false }) {
   const [id, setId] = useState(() => pairingId(new URL(window.location.href)));
   const [name, setName] = useState('');
   const [scanning, setScanning] = useState(startOpen && !id);
@@ -69,6 +70,7 @@ export default function ScanTv({ onApproved, onAccessChange, onClose, displays =
   const [confirmedCode, setConfirmedCode] = useState('');
   const [room, setRoom] = useState('');
   const [step, setStep] = useState(1);
+  const [boards, setBoards] = useState([]);
   const [recognizedQr, setRecognizedQr] = useState('');
   const [profile, setProfile] = useState('template-family');
   const [theme, setTheme] = useState('daylight');
@@ -88,6 +90,10 @@ export default function ScanTv({ onApproved, onAccessChange, onClose, displays =
 
   useEffect(() => {
     setStep(1);
+    setBoards([]);
+    setTheme('daylight');
+    setProfile('template-family');
+    setConfirmedCode('');
     setRecognizedQr('');
     if (!id) return;
     let current = true;
@@ -158,13 +164,13 @@ export default function ScanTv({ onApproved, onAccessChange, onClose, displays =
   }
 
   async function approve(event) {
-    event.preventDefault();
+    event?.preventDefault();
     const hash = window.location.hash;
     setBusy(true);
     setMessage('');
     try {
       await householdRequest('pair-approve', 'POST', { id, name, room,
-        ...(profile.startsWith('template-') ? { template: profile.slice(9), theme } : { profileId: profile.slice(8) }),
+        ...(step === 3 ? { boards, theme } : profile.startsWith('template-') ? { template: profile.slice(9), theme } : { profileId: profile.slice(8) }),
       });
       onApproved();
       if (hash === window.location.hash) {
@@ -189,13 +195,13 @@ export default function ScanTv({ onApproved, onAccessChange, onClose, displays =
 
   return <section className="planner-tv-scan phone-scan" aria-label="Device pairing">
     <header><button type="button" disabled={busy} onClick={close}>Cancel</button><strong>Scan display code</strong></header>
-    <div className="phone-camera">
+    {step === 1 && <div className="phone-camera">
       {scanning && !id && <Camera onCode={onCode} onError={onCameraError}/>}
       <div className="camera-frame" aria-hidden="true"><i/><i/><i/><i/>
         {recognizedQr && <img src={recognizedQr} alt="" />}
       </div>
       <p role="status">{confirmedCode ? 'Code recognised' : id ? 'Checking code…' : scanning ? 'Point your camera at the TV code' : 'Pair your display'}</p>
-    </div>
+    </div>}
     <div className="scan-sheet">
       {message && <p className="planner-message" role="status">{message}</p>}
       {!id && <>
@@ -208,7 +214,9 @@ export default function ScanTv({ onApproved, onAccessChange, onClose, displays =
           {!scanning && <button className="primary" onClick={() => setScanning(true)}>Open camera</button>}
           <button onClick={() => {setScanning(false);setManual(true);setMessage('');}}>Enter pairing code</button></>}
       </>}
-      {id && <form className="tv-scan-panel" onSubmit={event => {
+      {id && step === 3 && <PairingBoards {...{boards,setBoards,theme,setTheme,people,lists,busy}}
+        onBack={() => setStep(2)} onApprove={() => approve()}/>}
+      {id && step <= 2 && <form className="tv-scan-panel" onSubmit={event => {
         if (step === 1) { event.preventDefault(); setStep(2); } else approve(event);
       }}>
         <div className="scan-device-id"><span aria-hidden="true">▣</span><div><small>Step {step} of 2 · {step === 1 ? 'Display setup' : 'Starting board'}</small>
@@ -220,6 +228,7 @@ export default function ScanTv({ onApproved, onAccessChange, onClose, displays =
             <button key={option} type="button" aria-pressed={room === option} onClick={() => setRoom(option)}>{option}</button>)}</div>
           <button className="primary" disabled={!confirmedCode || busy}>Continue · choose layout</button>
         </> : <>
+          <button type="button" onClick={() => setStep(3)}>{boards.length ? 'Continue editing boards' : 'Choose layouts and fill boards'}</button>
           <label>Starting board<select value={profile} onChange={e => setProfile(e.target.value)}>
             <optgroup label="New display layout"><option value="template-family">Family hub</option>{layoutChoices.filter(([id])=>id!=='family-hub').map(([id,layout])=><option key={id} value={'template-'+id}>
               {layout.name}{layout.orientation==='portrait' ? ' (portrait)' : ''}</option>)}</optgroup>

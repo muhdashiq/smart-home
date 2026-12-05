@@ -42,7 +42,7 @@ export function updateSlots(view, orientation, slots, additions = []) {
   return { ...view, slots:variants, widgets:[...view.widgets,...additions].filter(widget=>used.has(widget.id)) };
 }
 
-export function suggestedFill(view, orientation, people = []) {
+export function suggestedFill(view, orientation, people = [], permitted) {
   const key = layoutCatalog[view.templateId]?.orientation === 'landscape' && orientation === 'portrait'
     ? view.templateId+'-adaptation' : view.templateId;
   const suggestions = recommendations[key] || ['list','clock','date','current','timer','groceries'];
@@ -52,7 +52,8 @@ export function suggestedFill(view, orientation, people = []) {
     const suggestion = suggestions[index%suggestions.length];
     const [type,settings] = aliases[suggestion] || [suggestion];
     let widget = { ...newWidget(type),size:slot.size,settings };
-    if (!allowedSizes(widget).includes(slot.size)) widget = { ...newWidget('list'),size:slot.size };
+    if ((permitted && !permitted.has(type)) || !allowedSizes(widget).includes(slot.size)) widget = { ...newWidget('list'),size:slot.size };
+    if (permitted && !permitted.has(widget.type)) return slot;
     const memberIndex = key==='per-person' ? Math.floor(index/2) : key==='per-person-adaptation' && index>=2 && index<=4 ? index-2 : -1;
     if (memberIndex>=0 && people[memberIndex]) widget.personId=people[memberIndex].id;
     additions.push(widget);

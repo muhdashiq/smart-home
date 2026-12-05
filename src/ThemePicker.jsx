@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { defaultTheme, findTheme, themes, themeStyle } from './themes';
 
-export default function ThemePicker({ label, value, onChange }) {
+export default function ThemePicker({ label, value, onChange, photo, children }) {
   const family = useId();
   const current = findTheme(value) || findTheme(defaultTheme);
   const base = current.base || (current.id === 'auto' ? 'daylight' : current.id);
@@ -15,6 +15,13 @@ export default function ThemePicker({ label, value, onChange }) {
   }
   return <details className="theme-picker">
     <summary>{label} <strong>{current.name}</strong></summary>
+    <figure className="palette-preview" aria-label={current.name + ' theme preview'} style={{...themeStyle(current),
+      '--board-photo': photo ? 'url("' + photo + '") center / cover' : undefined}}>
+      <span className="palette-time">9:41</span><span className="palette-city">Tokyo <strong>18:41</strong></span>
+      <span className="palette-date">5</span><span className="palette-agenda">Schedule<i/><i/></span><span>Groceries<i/><i/></span>
+      <figcaption>{current.id === 'auto' ? 'Daylight by day · Midnight after sunset' : current.name}
+        {current.style === 'photo' && !photo && ' · Uses the first shared display photo when available'}</figcaption>
+    </figure>
     {['dark', 'light'].map(mode => <fieldset key={mode}>
       <legend>{mode === 'dark' ? 'Dark' : 'Light'}</legend>
       <div className="theme-options">{themes.filter(theme => theme.mode === mode).map(theme =>
@@ -35,5 +42,6 @@ export default function ThemePicker({ label, value, onChange }) {
         {['Solid','Gradient','Texture','Photo'].map(style => <option key={style} value={style.toLowerCase()}>{style}</option>)}
       </select></label>
     </fieldset>
+    {children}
   </details>;
 }

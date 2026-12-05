@@ -1,4 +1,4 @@
-import { packageBoards } from './profile-boards.js';
+import { fullscreenTargets, packageBoards } from './profile-boards.js';
 import { dateLabel } from './date-time';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { findTheme, defaultTheme } from './themes';
@@ -99,8 +99,8 @@ function BoardPreview({ device, profile, caption }) {
   </figure>;
 }
 
-function DeviceDetail({ device, devices, profile, photos, displays, busy, message, undo, onUndo, onBack, onChange, onEditProfile, onSaveProfile, onRemove }) {
-  const [panel, setPanel] = useState('');
+function DeviceDetail({ remoteOnly, device, devices, profile, photos, displays, busy, message, undo, onUndo, onBack, onChange, onEditProfile, onSaveProfile, onRemove }) {
+  const [panel, setPanel] = useState(remoteOnly ? 'remote' : '');
   const [dimness, setDimness] = useState(profile.sleep?.dimness ?? defaultSleep.dimness);
   const boards = profile.views.map(id => {
     const custom = profile.customViews?.find(board => board.id === id);
@@ -114,16 +114,14 @@ function DeviceDetail({ device, devices, profile, photos, displays, busy, messag
   const selected = boards[active];
   const theme = findTheme(profile.theme || defaultTheme);
   const command = (kind, value) => onChange({type:'action', ids:[device.id], kind, value, minutes:30});
-  const fullWidgets = packageBoards(profile).flatMap(board => board.widgets.filter(w => w.id).map(w => ({
-    id:w.id, label:board.name + ' · ' + widgetCatalog[w.type].title
-  })));
+  const fullWidgets = fullscreenTargets(profile);
   const [history,setHistory] = useState([]);
   function open(key) { setHistory(pages => [...pages,panel]); setPanel(key); }
-  function back() { setPanel(history.at(-1) || ''); setHistory(pages => pages.slice(0,-1)); }
+  function back() { if (remoteOnly && !history.length) { onBack(); return; } setPanel(history.at(-1) || ''); setHistory(pages => pages.slice(0,-1)); }
   if (['remote','moment','scenes','health','schedule','copy'].includes(panel)) return <FleetPanel key={panel}
     {...{panel,open,back,undo,onUndo,message,device,devices,profile,photos,displays,busy,onChange}}
     preview={panel === 'remote' && <BoardPreview profile={profile} device={device} caption={selected.title}/>}/>;
-  if (panel === 'settings') return <PhoneDeviceSettings openPanel={open} {...{device,profile,busy,message,onChange,onEditProfile,onSaveProfile,onRemove}} onBack={back}>
+  if (panel === 'settings') return <PhoneDeviceSettings photos={photos} openPanel={open} {...{device,profile,busy,message,onChange,onEditProfile,onSaveProfile,onRemove}} onBack={back}>
     <GuestNetworkSettings key={device.id} device={device}/>
     <SelectedActions devices={[device]} displays={displays} busy={busy} onChange={onChange}/>
   </PhoneDeviceSettings>;
@@ -161,7 +159,7 @@ function DeviceDetail({ device, devices, profile, photos, displays, busy, messag
   </section>;
 }
 
-export default function DeviceManager({ onAccessChange, displays, photos = [], startOpen = false, initialId = '', onOpenDevice, onScan, onEditProfile, onSaveProfile, onPaired }) {
+export default function DeviceManager({ remoteOnly = false, lists = [], people = [], onAccessChange, displays, photos = [], startOpen = false, initialId = '', onOpenDevice, onScan, onEditProfile, onSaveProfile, onPaired }) {
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -236,7 +234,7 @@ export default function DeviceManager({ onAccessChange, displays, photos = [], s
   const device = devices.find(item => item.id === detail);
   const profile = device && displays.find(p => p.id === (device.profileId || 'default'));
   if (detail && !startOpen) {
-    if (device && profile) return <DeviceDetail key={device.id} {...{undo,onUndo,devices,photos}} device={device} profile={{...profile,...device.appearance}} displays={displays} busy={busy}
+    if (device && profile) return <DeviceDetail remoteOnly={remoteOnly} key={device.id} {...{undo,onUndo,devices,photos}} device={device} profile={{...profile,...device.appearance}} displays={displays} busy={busy}
       message={message || loadError} onBack={() => setDetail('')} onChange={changeDevices} onEditProfile={onEditProfile && ((_, boardId) => onEditProfile(profile, boardId))}
       onSaveProfile={onSaveProfile} onRemove={remove}/>;
     return <div className="device-sheet"><p role="status">{loadError || (account ? 'This display is no longer available.' : 'Loading display…')}</p>
@@ -250,12 +248,12 @@ export default function DeviceManager({ onAccessChange, displays, photos = [], s
     {!account && !loadError && <p role="status">Loading displays…</p>}
     {message && <p className="planner-message" role="status">{message} {undo && <button disabled={busy} onClick={onUndo}>Undo</button>}</p>}
     {account && <>
-      {startOpen ? account.available ? <ScanTv startOpen onClose={() => setDetail('')} displays={displays} onApproved={() => { setRefresh(r => r+1); onPaired?.(); }} onAccessChange={onAccessChange}/>
+      {startOpen ? account.available ? <ScanTv lists={lists} people={people} startOpen onClose={() => setDetail('')} displays={displays} onApproved={() => { setRefresh(r => r+1); onPaired?.(); }} onAccessChange={onAccessChange}/>
         : <p>Device pairing is unavailable on this server.</p> : <>
         {!devices.length && <div className="device-empty"><Icon name="Displays" size={40}/><h3>No paired displays</h3>
           <p>{account.available ? 'Open Home Display on your screen, then scan its pairing code.' : 'Device pairing is unavailable on this server.'}</p>
           {account.available && onScan && <button className="primary" onClick={onScan}>Pair a display</button>}</div>}
-        {account.available && !onScan && <ScanTv displays={displays} onApproved={() => setRefresh(r => r+1)} onAccessChange={onAccessChange}/>}
+        {account.available && !onScan && <ScanTv lists={lists} people={people} displays={displays} onApproved={() => setRefresh(r => r+1)} onAccessChange={onAccessChange}/>}
         {!!rooms.length && <label className="device-room-filter">Room<select value={room} onChange={event => { setRoom(event.target.value); setSelection([]); }}>
           <option value="">All rooms</option>{rooms.map(name => <option key={name}>{name}</option>)}</select></label>}
         {bulk && visibleDevices.length > 0 && <button className="comp-link" onClick={() => setSelection(allSelected ? [] : visibleDevices.map(d=>d.id))}>{allSelected ? 'Clear selection' : 'Select visible devices'}</button>}

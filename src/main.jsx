@@ -1,4 +1,4 @@
-import { packageBoards } from './profile-boards.js';
+import { availableBoardTarget, packageBoards } from './profile-boards.js';
 import { dateLabel, formatTime } from './date-time';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -130,9 +130,10 @@ function App() {
   const sleeping = active.mode?.value === 'sleep' || (active.mode?.value !== 'wake' && (quiet || scene.sleep || scene.off));
   const requested = active.view?.value || (!stale && active.presenceView?.value) || scene.view;
   const fullscreenWidget = requested?.startsWith('w-') && packageBoards(settings).flatMap(view => view.widgets).find(widget => widget.id === requested);
+  const hubTarget = requested?.startsWith('hub-') && availableBoardTarget(settings, requested) ? requested.slice(4) : null;
   const knownView = settings.views.includes(requested)
     || settings.customViews?.some(view => view.id === requested) || fullscreenWidget;
-  const fixedView = knownView ? requested : null;
+  const fixedView = hubTarget ? 'family' : knownView ? requested : null;
   const slide = useScreenSlide(settings, sleeping || Boolean(fixedView));
   const view = fixedView || slide.name;
   const [awake, setAwake] = useState(false);
@@ -162,7 +163,7 @@ function App() {
     const distance = end.clientX - start.x;
     if (Math.abs(distance) > 55 && Math.abs(distance) > Math.abs(end.clientY - start.y) * 1.5) slide.move(distance > 0 ? -1 : 1);
   }
-  useDeviceReport(report, Boolean(board?.screen && !locked && !preview), sleeping, view, active, !(scene.off && sleeping));
+  useDeviceReport(report, Boolean(board?.screen && !locked && !preview), sleeping, hubTarget ? requested : view, active, !(scene.off && sleeping));
   useScreenWakeLock(Boolean(!preview && board?.screen?.keepAwake && !locked));
 
   useEffect(() => {
@@ -214,7 +215,7 @@ function App() {
     {!stale && active.presenceGreeting && !active.notice && <p className="display-notice" role="status">Welcome home, {active.presenceGreeting.value}</p>}
     {active.notice && <p className="display-notice" role="status">{active.notice.value}</p>}
     {view === 'family' && <div className={settings.burnIn !== false ? 'protect-pixels' : undefined}>
-      <FamilyHub key={settings.id} board={board} now={now} timeZone={timeZone} location={location}
+      <FamilyHub key={settings.id} remoteTile={hubTarget} board={board} now={now} timeZone={timeZone} location={location}
         clockFormat={settings.clockFormat} touch={sleeping ? 'off' : touch} screenId={settings.id} canCheck={canCheck} deviceId={deviceId} stale={stale} />
     </div>}
     {settings.views.length > 1 && settings.views.includes(view) && <div className="board-dots" aria-label={'Board ' + (settings.views.indexOf(view) + 1) + ' of ' + settings.views.length}>

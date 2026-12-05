@@ -49,19 +49,39 @@ function WeatherIcon({ type, className = '' }) {
   </span>;
 }
 
-export function WeatherCards({ location, now, demo, widgets, clockFormat, interval = 900, temperatureUnit = 'C' }) {
+export function WeatherCards({ location, now, demo, widgets, clockFormat, interval = 900, temperatureUnit = 'C', mode = 'Big value', size = 'F' }) {
   const temperature = value => displayTemperature(value, temperatureUnit);
   const { forecast, status } = useForecast(location, demo, interval);
-  const sample = demo || (!forecast && status === 'unavailable');
-  const data = sample ? sampleWeather(now) : forecast && forecast.data;
+  const data = demo ? sampleWeather(now) : forecast && forecast.data;
   const current = data && data.current;
-  const [description, icon] = current ? describeWeather(current.code, current.isDay) : ['Loading weather…', 'unknown'];
+  const [description, icon] = current ? describeWeather(current.code, current.isDay) : [status==='unavailable' ? 'Weather unavailable' : 'Loading weather…', 'unknown'];
   const hours = data ? data.hours.filter(({ time }) => time * 1000 >= now.getTime()).slice(0, 4) : [];
   const days = data ? data.days.slice(1, 4) : [];
   const stale = forecast && (status === 'unavailable' || now.getTime() - forecast.updatedAt > 30 * 60000);
-  const statusLabel = demo ? 'Sample weather' : sample ? 'Sample weather · live feed unavailable'
+  const statusLabel = demo ? 'Sample weather' : !data && status==='unavailable' ? 'Live forecast unavailable'
     : stale ? 'Last updated ' + dateLabel(forecast.updatedAt, { now, timeZone: data.timeZone, clockFormat })
       : '';
+  if (mode !== 'Big value' && widgets.includes('current')) {
+    const futureHours=(data?.hours || []).filter(hour=>hour.time >= Math.floor(now.getTime()/3600000)*3600).slice(0,6);
+    const localDate=time=>format(new Date(time*1000), data.timeZone, {year:'numeric',month:'2-digit',day:'2-digit'});
+    const today=data && localDate(now.getTime()/1000);
+    const start=data?.days.findIndex(day=>localDate(day.time)===today) ?? -1;
+    const dayLimit={compact:3,M:3,L:6,W:5,wide:5,XL:4,F:7}[size] || 3;
+    const upcoming=start<0 ? [] : data.days.slice(start,start+dayLimit);
+    const unavailable=status==='loading' && !data ? 'Loading forecast…' : 'Forecast unavailable';
+    return <section className={'panel weather-representation'+(mode==='Ambient' ? ' weather-ambient' : '')} aria-label={mode+' weather'}>
+      <h2 className="eyebrow">{location.name} · {mode==='Hourly chart' ? 'Chance of rain' : mode==='7-day list' ? 'Daily forecast' : 'Weather'}</h2>
+      {mode==='Hourly chart' ? futureHours.length ? <ul className="weather-rain-chart">{futureHours.map(hour=>
+        <li key={hour.time}><strong>{Number.isFinite(hour.rain) ? hour.rain+'%' : '—'}</strong>
+          <span className="weather-bar-track" aria-hidden="true"><i style={{height:(Number.isFinite(hour.rain) ? hour.rain : 0)+'%'}}/></span>
+          <small>{formatTime(new Date(hour.time*1000),data.timeZone,false,clockFormat)}</small></li>)}</ul> : <p>{unavailable}</p>
+      : mode==='7-day list' ? upcoming.length ? <ul className={'weather-week week-'+size}>{upcoming.map(day=>
+        <li key={day.time}><span>{format(new Date(day.time*1000),data.timeZone,{weekday:'short'})}</span>
+          <strong aria-label={'High '+temperature(day.high)+', low '+temperature(day.low)}>{temperature(day.high)} · {temperature(day.low)}</strong></li>)}</ul> : <p>{unavailable}</p>
+      : <><p>{description}</p><strong className="ambient-degrees">{temperature(current?.temperature)}</strong></>}
+      {statusLabel && <small className="weather-status">{statusLabel}</small>}
+    </section>;
+  }
   return <>
     {widgets.includes('current') && <section className="panel current-card" style={{ order: widgets.indexOf('current') }} aria-label="Current weather">
       <h2 className="eyebrow">Current weather <span className="weather-city">· {location.name}</span></h2>

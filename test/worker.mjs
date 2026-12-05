@@ -10,6 +10,8 @@ import { defaultScreen, defaultSleep, sleepingAt, validScreen } from '../src/dis
 
 import { themes, themeStyle, findTheme, migrateThemeId } from '../src/themes.js';
 import { validateManifest } from '../src/widget-manifest.js';
+import { memberPackageTypes } from '../src/widget-library.js';
+import { makeSlotBoard, suggestedFill } from '../src/slot-boards.js';
 import { newWidget, widgetCatalog } from '../src/widget-catalog.js';
 import { retireStoredBoards } from '../server/retire-boards.js';
 import { displayState, normalizeState } from '../server/household-state.js';
@@ -81,7 +83,9 @@ const kitchen = displayState(updatedState, 'kitchen');
 assert.deepEqual(kitchen.screen.views, ['family']);
 assert.equal(kitchen.screen.timeZone, previousScreen.timeZone);
 assert.deepEqual(kitchen.shopping.map(({ id, quantity }) => [id, quantity]), [['shared', '2']]);
-assert.deepEqual(updatedState.displays.find(({id}) => id === 'default'), customScreen);
+assert.deepEqual(updatedState.displays.find(({id}) => id === 'default'), {
+  ...customScreen, widgetLibrary:{photos:widgetCatalog.photos.version}, widgetGrants:{photos:widgetCatalog.photos.capabilities}
+});
 assert.deepEqual(normalizeState(updatedState), updatedState);
 
 const hook = registerHooks({
@@ -365,8 +369,52 @@ if (process.argv[2] === 'serve') {
   const ben = await enroll('ben');
   assert.equal((await api(origin, 'member', 'POST', { action: 'enroll', person: 'alice' }, plannerCookie)).status, 409);
   assert.equal((await api(origin, 'devices', 'DELETE', undefined, alice)).status, 403);
+  const memberControl = (body, user = alice) => updateDevices({ids:[ipad.deviceId], ...body}, user);
+  const memberFleet = await (await api(origin, 'devices', 'GET', undefined, alice)).json();
+  assert.ok(memberFleet.devices.some(device => device.id === ipad.deviceId));
+  assert.ok(memberFleet.devices.every(device => !('health' in device) && !('overrides' in device)));
+  assert.equal((await memberControl({type:'appearance', settings:{brightness:80}})).status,403);
+  assert.equal((await memberControl({type:'action', kind:'reload'})).status,403);
+  const controlled = await (await memberControl({type:'action', kind:'brightness', value:60})).json();
+  assert.equal(controlled.results[0].status,'pending');
+  const memberToken = controlled.results[0].undoToken;
+  assert.equal((await memberControl({type:'undo', token:memberToken}, ben)).status,403);
+  assert.equal((await (await memberControl({type:'undo', token:memberToken})).json()).results[0].status,'restored');
+
   assert.equal((await api(origin, 'member', 'POST', { action: 'enroll', person: 'ben' }, alice)).status, 403);
   assert.equal((await api(origin, 'planner', 'GET', undefined, alice.split('~')[0])).status, 401);
+  const libraryRequest = (user,action,name,person)=>api(origin,'widget-requests','POST',{profile:'default',action,name,person},user);
+  assert.equal((await libraryRequest(alice,'request','Sports scores')).status,200);
+  assert.equal((await (await libraryRequest(ben,'list')).json()).requests.length,0);
+  assert.equal((await libraryRequest(alice,'install','Sports scores','alice')).status,403);
+  assert.equal((await libraryRequest(plannerCookie,'install','Sports scores','alice')).status,400);
+  assert.equal((await libraryRequest(plannerCookie,'dismiss','Sports scores','alice')).status,200);
+  assert.equal((await libraryRequest(alice,'request','Note board')).status,200);
+  assert.equal((await libraryRequest(plannerCookie,'install','Note board','alice')).status,200);
+  assert.equal((await snapshot(plannerCookie)).displays.find(p=>p.id==='default').widgetLibrary.note,widgetCatalog.note.version);
+  const ownerState=await snapshot(plannerCookie);
+  ownerState.displays.push({...defaultScreen,id:'library-permissions',name:'Library permissions'});
+  assert.equal((await put(plannerCookie,ownerState)).status,200);
+  async function addBoard(user,generate) {
+    const state=await snapshot(user);
+    const profile=state.displays.find(p=>p.id==='library-permissions');
+    const view=generate(profile);
+    profile.customViews=[...(profile.customViews || []),view];
+    profile.views.push(view.id);
+    return put(user,state);
+  }
+  const unrestrictedKitchen=()=>suggestedFill(makeSlotBoard('kitchen'),'landscape');
+  assert.equal((await addBoard(alice,unrestrictedKitchen)).status,403);
+  assert.equal((await addBoard(alice,profile=>suggestedFill(makeSlotBoard('kitchen'),'landscape',[],memberPackageTypes(profile)))).status,200);
+  const unapprovedFamily=await snapshot(alice);
+  const memberProfile=unapprovedFamily.displays.find(p=>p.id==='library-permissions');
+  memberProfile.familyTiles=[{...newWidget('mealplan'),size:'M'}];
+  assert.equal((await put(alice,unapprovedFamily)).status,403);
+  assert.equal((await addBoard(plannerCookie,unrestrictedKitchen)).status,200);
+  const placed=(await snapshot(alice)).displays.find(p=>p.id==='library-permissions');
+  assert.equal(placed.widgetLibrary.mealplan,widgetCatalog.mealplan.version);
+  assert.deepEqual(placed.widgetGrants.mealplan,widgetCatalog.mealplan.capabilities);
+  assert.equal((await addBoard(alice,unrestrictedKitchen)).status,200);
   const presence = (cookie, change) => api(origin, 'presence', change ? 'POST' : 'GET', change, cookie);
   assert.equal((await presence(plannerCookie, { action: 'check', status: 'Home' })).status, 403);
   assert.equal((await presence(ipad.deviceCookie)).status, 401);

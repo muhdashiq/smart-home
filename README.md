@@ -54,7 +54,7 @@ When signed in as a member, new lists default to **Personal**. Choose **Family**
 
 1. Open `/` on the TV or iPad and `/planner` on your phone using the same host. Unlock Companion with the household operator code.
 2. Choose **Scan** on Home or Displays. Scan the QR or choose **Enter pairing code** and type the six characters shown on the display. Your phone camera can also open the QR link directly.
-3. Enter the display name, choose or type a room, and tap **Continue · choose layout**. Choose a new board and theme or reuse an existing layout. Select **Approve device**. Codes expire after ten minutes and each setup can be approved once.
+3. Enter the display name, choose or type a room, and tap **Continue · choose layout**. For a single board, choose a starting board and theme or reuse an existing layout. For a rotation, select **Choose layouts and fill boards**, choose one or more layouts in order, and fill the slots manually or with **Suggested fill**. Review the boards and theme, then select **Approve device**. Codes expire after ten minutes and each setup can be approved once.
 
 To disconnect a TV, select it in **Displays**, open the gear and choose **Remove display**. When the TV next connects, it shows a fresh pairing code. Use that code in Companion to set it up again.
 
@@ -62,12 +62,12 @@ For iPad use over a local HTTP connection, enter the pairing code if the browser
 
 ## Use Companion
 
-- **Home** shows your household summary and quick actions. **Add to list** and **Add event** open the corresponding editor. Operators can send a timed night-mode command to a paired display.
+- **Home** shows your household summary and quick actions. **Add to list** and **Add event** open the corresponding editor. **Remote** opens the paired display or asks which one to control. Household members can use its board, fullscreen, night and brightness controls.
 - **Displays** contains board layouts and devices. Choose **Board layouts → Edit display** to manage board rotation, widgets, brightness in sleep mode, touch input, city and time zone. A layout can be assigned to several devices. Open **Displays**, select a paired screen, and tap its board under **Boards**. On Family hub, tap a tile to edit it, drag to move it, or choose a position in settings. On a slot board, select a block to fill, replace or configure its widget. **Done** saves the assigned board and **Cancel** discards the draft. The gear opens brightness, rotation, theme, night mode and input settings specific to that device.
 - **Content** contains the calendar, task lists, shopping, trips and photos. Private events and lists belong to the signed-in member. Share an event or task to make it eligible to appear on a board. **Prepare** provides the existing focused task and shopping workflow.
-- **Household** contains people and account settings. Use the household operator code to manage devices and enroll members. Members use their own codes for private content and can edit boards inside existing profiles.
+- **Household** contains people and account settings. Operators can open **Invite someone** to issue a member code for a household profile and share it privately. Members use their own codes for private content and can edit boards inside existing profiles.
 
-From a paired display, open **Remote control** to switch boards, set brightness, start a scene, or send a note, timer or household photo. Device settings include schedule, health, settings copy and guest Wi-Fi. An operator can configure guest network details for a single paired display under **More controls**.
+From a paired display, open **Remote control** to switch boards, set brightness, start a scene, or send a note, timer or photo. For a one-time photo, choose a file from your phone, select its displays and duration, then send it without adding it to the household album. Device settings include schedule, health, settings copy and guest Wi-Fi. An operator can configure guest network details for a single paired display under **More controls**.
 
 **Who’s home** in Household lets each member share Home or Away, pause for two hours, or stop sharing. A status expires after 12 hours. Network and near-home checks can update while Companion is open. The screen previews at `/screens/` cover the 47 handoff artboards using sample data.
 
@@ -95,6 +95,6 @@ The workflow reads `CLOUDFLARE_ACCOUNT_ID` from a GitHub Actions repository vari
 
 ### Custom views and widgets
 
-In **Companion → Displays → Board layouts**, edit a profile and select **Choose layouts**. Start with a named layout or choose **Build custom layout**. Select an empty block to choose a compatible widget, or use **Suggested fill**. **Household → Widget library** also lets you install and place widgets directly. **Preview draft** shows sample content at your chosen screen size and identifies the first widget that extends below it. Save the profile to update assigned displays. See the [widget platform guide](docs/widget-platform.md) for contribution and connection setup.
+In **Companion → Displays → Board layouts**, edit a profile and select **Choose layouts**. Start with a named layout or choose **Build custom layout**. Select an empty block to choose a compatible widget, or use **Suggested fill**. **Household → Widget library** lets operators install individual widgets or select a collection and choose **Widgets only** or **Create board**. Members can request widgets. **Updates** lists available releases and prompts for any additional data access. **Preview draft** shows sample content at your chosen screen size and identifies the first widget that extends below it. Save the profile to update assigned displays. See the [widget platform guide](docs/widget-platform.md) for contribution and connection setup.
 
 Connect Todoist accounts in **Companion → Household → Our home → Account**, then choose **Task account** independently on each to-do widget. See [Todoist setup and account selection](docs/widget-platform.md#connecting-todoist-to-a-to-do-widget) for the OAuth callback and required server secrets.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'vite';
 import { defaultSchedule, scheduledScene } from '../src/fleet-scenes.js';
 
@@ -33,9 +34,13 @@ try {
   const apply = async (ids,body) => (await api('devices','POST',{ids,...body},operator)).json.results;
   const action = (ids,kind,value,minutes) => apply(ids,{type:'action',kind,value,minutes});
   const both = [a.id,b.id];
-  await action([a.id],'moment',{kind:'note',text:'Dinner at seven'},5);
+  await action([a.id],'moment',{kind:'note',text:'Dinner at seven',sender:'Client supplied name'},5);
   const note = (await sync(a)).actions.find(item=>item.kind==='moment');
   assert.equal(note.content.text,'Dinner at seven');
+  assert.equal(note.content.sender,undefined);
+  assert.equal(note.content.deviceName,'Kitchen');
+  assert.equal(note.content.singleTarget,true);
+  assert.equal(note.expires-note.content.sentAt,5*60000);
   assert.ok(note.expires > Date.now()+290000);
   assert.ok(!(await sync(b)).actions.some(item=>item.kind==='moment'));
   await action([a.id],'moment',{kind:'timer',duration:5,text:'Pasta'},5);
@@ -44,8 +49,44 @@ try {
   assert.equal(timer.expires,timer.content.endsAt+60000);
   const childProfile = (await sync(b)).screen.id;
   const planner = (await api('planner','GET',null,operator)).json;
+  planner.people.push({id:'photo-sender',name:'Casey'});
   planner.displays.find(profile => profile.id === childProfile).kidsMode = true;
   await api('planner','PUT',{...planner,photos:[{id:'sample',caption:'Holiday',image:'data:image/jpeg;base64,AA=='}]},operator);
+  const invitation = await api('member','POST',{action:'invite',person:'photo-sender'},operator);
+  assert.equal(invitation.cookie,undefined);
+  const member = (await api('member','POST',{code:invitation.json.code})).cookie;
+  for (const [cookie,status] of [[operator,409],[member,403],['',401]]) {
+    const response = await fetch(origin+'/api/household/member',{method:'POST',headers:{origin,cookie,'content-type':'application/json'},
+      body:JSON.stringify({action:'invite',person:'photo-sender'})});
+    assert.equal(response.status,status);
+  }
+  await api('devices','POST',{type:'action',ids:[a.id],kind:'moment',value:{kind:'note',text:'Welcome home',sender:'Someone else'},minutes:'until-cleared'},member);
+  const indefinite = (await sync(a)).actions.find(item=>item.kind==='moment');
+  assert.equal(indefinite.content.sender,'Casey');
+  assert.equal(indefinite.expires,Number.MAX_SAFE_INTEGER);
+  const uploaded = 'data:image/jpeg;base64,'+(await readFile(new URL('./fixtures/phone-photo.jpg',import.meta.url))).toString('base64');
+  const sendPhoto = () => action(both,'moment',{kind:'photo',image:uploaded},5);
+  assert.deepEqual((await sendPhoto()).map(result=>result.status),['pending','unavailable']);
+  const delivered = (await sync(a)).actions.find(item=>item.kind==='moment');
+  assert.equal(delivered.content.image,uploaded);
+  assert.equal(delivered.content.temporary,true);
+  assert.equal(delivered.content.singleTarget,false);
+  assert.ok(!(await sync(b)).actions.some(item=>item.kind==='moment'));
+  for (const path of ['devices','planner','display-preview?device='+a.id]) {
+    assert.ok(!JSON.stringify((await api(path,'GET',null,operator)).json).includes(uploaded),'temporary photo exposed in '+path);
+  }
+  await apply([a.id],{type:'appearance',settings:{kidsMode:true}});
+  assert.ok(!(await sync(a)).actions.some(item=>item.kind==='moment'));
+  await apply([a.id],{type:'appearance',settings:{kidsMode:null}});
+  await action([a.id],'clearMoment');
+  assert.ok(!(await sync(a)).actions.some(item=>item.kind==='moment'));
+  await sendPhoto();
+  const db = new DatabaseSync(join(dir,'platform.sqlite'));
+  try {
+    db.prepare("UPDATE display_device_actions SET expires=0 WHERE device_id=? AND kind='moment'").run(a.id);
+    assert.ok(!(await sync(a)).actions.some(item=>item.kind==='moment'));
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM display_device_actions WHERE value LIKE ?").get('%'+uploaded+'%').n,0);
+  } finally { db.close(); }
   const photo = await action(both,'moment',{kind:'photo',photo:'sample'},5);
   assert.deepEqual(photo.map(row=>row.status),['pending','unavailable']);
   assert.equal((await sync(a)).actions.find(item=>item.kind==='moment').content.text,'Holiday');

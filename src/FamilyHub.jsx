@@ -176,8 +176,9 @@ function Groceries({rows,people}) {
     <p className="hub-grocery-foot">{open.length > 7 ? '+' + (open.length - 7) + ' more to get in Companion' : 'Add items from the Companion app'}</p></>;
 }
 
-export default function FamilyHub({ board, now, timeZone, clockFormat, location, demo = false, touch = 'off', screenId, deviceId, canCheck = false, stale }) {
-  const [expanded, setExpanded] = useState(null);
+export default function FamilyHub({ remoteTile, board, now, timeZone, clockFormat, location, demo = false, touch = 'off', screenId, deviceId, canCheck = false, stale }) {
+  const [localTile, setExpanded] = useState(null);
+  const expanded = remoteTile || localTile;
   const origin = useRef(null);
   useEffect(() => {
     if (!expanded) return;
@@ -234,12 +235,12 @@ export default function FamilyHub({ board, now, timeZone, clockFormat, location,
       </div>;
       const customizedClock = tile.id === 'clock' && tile.settings && Object.keys(tile.settings).length > 0;
       return <Tile key={tile.id} name={tile.id} label={labels[tile.id]} variant={tile.style} size={tile.size}
-        style={style} expanded={full} onExpand={touch !== 'off' ? toggle : null}>
+        style={style} expanded={full} onExpand={touch !== 'off' && !remoteTile ? toggle : null}>
         {customizedClock ? <WidgetTile widget={{...tile,motion:'none',seconds:60,
           settings:{...tile.settings,style:tile.style === 'Bold numerals' ? 'Bold' : tile.style || tile.settings.style}}} context={context}/> : contents[tile.id]}
       </Tile>;
     })}
     {original && ['tokyo','grocery-count','list'].map(id => <Tile key={id} name={id} label={labels[id]}
-      expanded={expanded===id} onExpand={touch !== 'off' ? toggle : null}>{contents[id]}</Tile>)}
+      expanded={expanded===id} onExpand={touch !== 'off' && !remoteTile ? toggle : null}>{contents[id]}</Tile>)}
   </div>;
 }

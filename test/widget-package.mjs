@@ -13,9 +13,16 @@ import { widgetCatalog as shippingCatalog } from '../src/widget-catalog.js';
 import { validFamilyTiles } from '../src/family-tiles.js';
 import { newWidget as makeWidget, validCustomViews, validWidgetInstance } from '../src/widget-catalog.js';
 import { layoutChoices, mergedSlot, splitSlot } from '../src/layout-catalog.js';
+import { reconcileLibrary, approveLibrary } from '../src/widget-library.js';
 import { makeSlotBoard,suggestedFill } from '../src/slot-boards.js';
 import { widgetRenderers } from '../scripts/widget-renderers.mjs';
 
+const priorVersion={widgetLibrary:{photos:'0.9.0'},widgetGrants:{photos:[]}};
+assert.equal(reconcileLibrary(priorVersion).widgetLibrary.photos,'0.9.0');
+const permitted={...priorVersion,widgetGrants:{photos:['photos']}};
+assert.equal(reconcileLibrary(permitted).widgetLibrary.photos,shippingCatalog.photos.version);
+assert.equal(reconcileLibrary({...permitted,autoWidgetUpdates:false}).widgetLibrary.photos,'0.9.0');
+assert.deepEqual(approveLibrary(priorVersion,{photos:shippingCatalog.photos.version}).widgetGrants.photos,['photos']);
 assert.equal(layoutChoices.length,16);
 for (const [id] of layoutChoices) {
   let board=makeSlotBoard(id);
@@ -109,6 +116,11 @@ try {
   const library = renderToStaticMarkup(createElement(WidgetLibrary, { viewName: view.name }));
   assert.equal((library.match(/data-widget-type=/g) || []).length, Math.max(30, packageCount));
   assert.match(library, /Review upcoming household dates/);
+  const memberPicker = renderToStaticMarkup(createElement(WidgetLibrary, {
+    viewName:view.name, permitted:new Set(['clock','current','calendar','list'])
+  }));
+  assert.match(memberPicker,/data-widget-type="list"/);
+  assert.doesNotMatch(memberPicker,/data-widget-type="fixturecalendar"|data-widget-type="guestwifi"/);
   assert.ok(searchWidgets(widgetCatalog, 'household dates').some(([type]) => type === 'fixturecalendar'));
   assert.match(renderToStaticMarkup(createElement(SampleTile, { type: 'fixturecalendar' })), /Upcoming date/);
   assert.match(renderToStaticMarkup(createElement(WidgetPreview)), /Calendar fixture/);
@@ -126,6 +138,9 @@ try {
   testV1Widgets(WidgetView,sample);
   const isolated=renderToStaticMarkup(createElement(WidgetView,{...sample,view:scoped}));
   assert.doesNotMatch(isolated,/Lunch together|Fresh bread/);
+  const held=renderToStaticMarkup(createElement(WidgetView,{...sample,board:{...sample.board,screen:priorVersion},view:widgetBoard({...newWidget('photos'),size:'M'})}));
+  assert.match(held,/Update this widget/);
+  assert.doesNotMatch(held,/<img/);
   const calendar = newWidget('calendar');
   const breakfast = { id: 'breakfast', title: 'Breakfast', startAt: '2026-12-05T07:00:00Z' };
   const schedule = events => renderToStaticMarkup(createElement(WidgetView, {

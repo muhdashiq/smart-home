@@ -26,7 +26,7 @@ export function getWeather(location) {
     + '&current=temperature_2m,apparent_temperature,weather_code,is_day'
     + '&hourly=temperature_2m,weather_code,precipitation_probability,is_day'
     + '&daily=temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset'
-    + '&timeformat=unixtime&timezone=auto&forecast_days=4';
+    + '&timeformat=unixtime&timezone=auto&forecast_days=7';
   return requestJson(url).then((data) => {
     if (!data.current || !data.hourly || !data.daily || !data.timezone) {
       throw new Error('Forecast data is missing.');

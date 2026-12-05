@@ -1,3 +1,4 @@
+import { compressPhoto } from './photo-upload';
 import { PresenceMonitor } from './HouseholdPreferences';
 import { CompanionFrame, CompanionHome, tabSections } from './Companion';
 import { CompanionContent, CompanionHousehold } from './CompanionCollections';
@@ -27,6 +28,7 @@ function routeSection(prepare) {
   if (pairingId(url)) return prepare ? 'account' : 'scan';
   if (url.searchParams.has('state') || url.hash === '#accounts') return 'account';
   const route = url.hash.slice(1);
+  if (!prepare && /^remote\/[a-f0-9-]+$/.test(route)) return 'remote';
   if (route === 'devices' || /^display\/[a-f0-9-]+$/.test(route)) return 'displays';
   if (!prepare && Object.values(tabSections).flat().includes(route)) return route;
   return prepare ? 'tasks' : 'home';
@@ -155,38 +157,6 @@ function Itinerary({ trip, busy, onSave, items }) {
   </div>;
 }
 
-function compressPhoto(file) {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    const url = URL.createObjectURL(file);
-    image.onload = () => {
-      try {
-        const scale = Math.min(1, 960 / Math.max(image.naturalWidth, image.naturalHeight));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-        const context = canvas.getContext('2d');
-        context.fillStyle = '#101a2b';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        let encoded = canvas.toDataURL('image/jpeg', 0.78);
-        if (encoded.length > 360000) encoded = canvas.toDataURL('image/jpeg', 0.48);
-        if (encoded.length > 360000) throw new Error('Choose a smaller photo.');
-        resolve(encoded);
-      } catch (error) {
-        reject(error);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('That photo could not be opened. Try a JPEG, PNG, or WebP file.'));
-    };
-    image.src = url;
-  });
-}
-
 function Photos({ photos, busy, onAdd, onRemove, onError }) {
   const [uploading, setUploading] = useState(false);
   async function upload(event) {
@@ -248,7 +218,7 @@ export default function Planner({ prepare = false }) {
   const [state, setState] = useState(null);
   const [access, setAccess] = useState('loading');
   const [section, setSection] = useState(() => routeSection(prepare));
-  const [deviceId, setDeviceId] = useState(() => location.hash.match(/^#display\/([a-f0-9-]+)$/)?.[1] || '');
+  const [deviceId, setDeviceId] = useState(() => location.hash.match(/^#(?:display|remote)\/([a-f0-9-]+)$/)?.[1] || '');
   const [initialBoard, setInitialBoard] = useState('');
   const [editing, setEditing] = useState(null);
   const [editingDisplay, setEditingDisplay] = useState(null);
@@ -310,7 +280,7 @@ export default function Planner({ prepare = false }) {
   useEffect(() => {
     function openPairing() {
       selectSection(routeSection(prepare), false);
-      setDeviceId(location.hash.match(/^#display\/([a-f0-9-]+)$/)?.[1] || '');
+      setDeviceId(location.hash.match(/^#(?:display|remote)\/([a-f0-9-]+)$/)?.[1] || '');
     }
 
     window.addEventListener('hashchange', openPairing);
@@ -539,7 +509,7 @@ export default function Planner({ prepare = false }) {
         {section === 'tasks' && actor && <label className="check-label">
           <input type="checkbox" checked={myTasks} onChange={(event) => setMyTasks(event.target.checked)} /> My tasks
         </label>}
-        {section === 'account' ? <>{prepare && !state.member && <DeviceManager photos={state.photos} displays={state.displays} onAccessChange={clearSession} />}
+        {section === 'account' ? <>{prepare && !state.member && <DeviceManager lists={state.lists} people={state.people} photos={state.photos} displays={state.displays} onAccessChange={clearSession} />}
           {!prepare && <>{personControls}{memberAccess}{appearance}<a className="comp-action-link" href="/prepare/">Open Prepare</a></>}
           {!state.member && <TodoistAccounts />}</>
           : boardSection ? <DisplayManager people={state.people} initialView={initialBoard} lists={state.lists} member={state.member} displays={state.displays} editing={editingDisplay}
@@ -642,12 +612,17 @@ export default function Planner({ prepare = false }) {
   const name = unlocked && actor && personName(actor)?.split(' ')[0];
   const title = !unlocked ? 'Home Display' : section === 'home' ? greet + (name ? ', ' + name : '') : tab;
   const subtitle = !unlocked ? 'Companion' : 'Our home · ' + now.toLocaleDateString(undefined, { weekday: 'long' });
+  const openRemote = id => {
+    selectSection('remote', false);
+    history.pushState(null, '', location.pathname + '#remote/' + encodeURIComponent(id));
+    setDeviceId(id);
+  };
   const openDevice = id => {
     selectSection('displays', false);
     history.pushState(null, '', location.pathname + (id ? '#display/' + encodeURIComponent(id) : '#displays'));
     setDeviceId(id);
   };
-  const detail = unlocked && section === 'displays' && !state.member && Boolean(deviceId);
+  const detail = unlocked && Boolean(deviceId) && (section === 'remote' || (section === 'displays' && !state.member));
   const landing = section === 'content' || section === 'household';
   const editor = section === 'layouts' && Boolean(initialBoard && editingDisplay);
   const addContent = (key, list) => {
@@ -664,13 +639,15 @@ export default function Planner({ prepare = false }) {
         {tabSections[tab].filter(key => key !== 'scan' && !(key === 'displays' && state.member)).map(key =>
           <button key={key} disabled={busy} aria-current={key === section ? 'page' : undefined}
             onClick={() => selectSection(key)}>{labels[key]}</button>)}</nav>}
-      {section === 'home' ? <CompanionHome state={state} select={selectSection} openDevice={openDevice}
+      {section === 'home' ? <CompanionHome state={state} select={selectSection} openDevice={openDevice} openRemote={openRemote}
         openProfile={openProfile} onAccessChange={clearSession} add={addContent} />
+        : section === 'remote' ? <DeviceManager remoteOnly initialId={deviceId} onOpenDevice={() => selectSection('home')}
+          photos={state.photos} displays={state.displays} onAccessChange={clearSession}/>
         : section === 'content' ? <CompanionContent state={state} busy={busy} save={save} create={addContent}
           openList={id => { selectSection('tasks'); setListId(id); }} select={(key, scope) => { selectSection(key); if (scope) setCalendarScope(scope); }}/>
         : section === 'household' ? <CompanionHousehold onSave={profile => saveRow('displays', profile)} onEdit={openProfile} state={state} select={selectSection} addPerson={() => addContent('people')}/>
         : !boardSection && ['displays','scan'].includes(section) ? state.member ? <p>Use a household operator code to manage devices.</p>
-          : <div className="comp-devices"><DeviceManager photos={state.photos} key={section} initialId={deviceId} onOpenDevice={openDevice} onScan={() => selectSection('scan')} startOpen={section === 'scan'}
+          : <div className="comp-devices"><DeviceManager lists={state.lists} people={state.people} photos={state.photos} key={section} initialId={deviceId} onOpenDevice={openDevice} onScan={() => selectSection('scan')} startOpen={section === 'scan'}
             displays={state.displays} onSaveProfile={profile => saveRow('displays', profile)} onEditProfile={openProfile} onPaired={() => { selectSection('displays'); load(); }} onAccessChange={clearSession}/></div>
         : records}
     </>}

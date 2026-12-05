@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { earlierRelease } from './widget-library';
 import { widgetCatalog } from './widget-catalog';
 import { slotDimensions } from './layout-catalog';
 import './board-widgets.css';
@@ -23,8 +24,13 @@ class WidgetBoundary extends React.Component {
 export function WidgetTile({ widget, context, position, portrait, onExpand, expanded, Component = renderers[widget.type] }) {
   const spec = widgetCatalog[widget.type];
   if (!spec) return <div className="widget-slot"><p className="panel">Unknown widget</p></div>;
+  const installedVersion = context.board?.screen?.widgetLibrary?.[widget.type];
+  if (installedVersion && installedVersion !== spec.version && !earlierRelease(widget.type,installedVersion)) return <div className="widget-slot" style={position ? {
+    gridColumn: position.col+' / span '+position.width, gridRow: position.row+' / span '+position.height
+  } : undefined}><section className="panel" role="status"><h2>{spec.title}</h2><p>Update this widget in the household library.</p></section></div>;
   const settings = Object.fromEntries(Object.entries(spec.settings).map(([key, field]) =>
     [key, widget.settings?.[key] ?? field.default]));
+  if (widget.type === 'current' && installedVersion === '1.0.0') settings.mode = 'Big value';
   const board = {};
   for (const capability of spec.capabilities) {
     if (capability !== 'weather') board[capability] = context.board?.[capability] || [];

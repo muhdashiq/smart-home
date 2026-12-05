@@ -20,6 +20,12 @@ export function createWidgetCatalog(registrations) {
 export const widgetCatalog = createWidgetCatalog(registrations);
 
 export const compatibleModes = {
+  current: {
+    'Big value': ['S','M','L','W','XL','F','compact','wide'],
+    'Hourly chart': ['M','L','W','XL','F','compact','wide'],
+    '7-day list': ['M','L','W','XL','F','compact','wide'],
+    Ambient: ['F'],
+  },
   calendar: { Schedule: ['M', 'L', 'W', 'XL', 'F'], Date: ['S', 'M'], Month: ['L', 'XL', 'F'], Week: ['L', 'XL', 'F'], Timeline: ['W','XL','F'], 'Week agenda':['L','XL','F'] },
 };
 

@@ -184,3 +184,5 @@
 }
 
 .dashboard.clean-display[data-personalized] { background: var(--board-background, var(--canvas)); }
+
+.family-hub.has-expanded .hub-expanded {display:flex; grid-area:1/1/-1/-1;}

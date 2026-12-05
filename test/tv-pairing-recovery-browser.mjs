@@ -54,6 +54,23 @@ export async function testTvPairingRecovery({ browserCommand, command, evaluate,
     await phone.read("document.querySelector('.unlock button').click()");
     await approve(initialCode, 'Recovery test TV', 'template-family');
     await tv.until("!!document.querySelector('.family-hub')", 'original household board');
+    await click('Home');
+    await phone.until("document.querySelector('.comp-display-strip')?.textContent.includes('Recovery test TV')", 'Home display list');
+    await click('Remote');
+    if (await phone.read("!!document.querySelector('.comp-quick + form select')")) {
+      const target = await phone.read("Array.from(document.querySelector('.comp-quick + form select').options).find(option => option.text === 'Recovery test TV').value");
+      await fill('.comp-quick + form select', target);
+      await click('Open remote');
+    }
+    await phone.until("document.querySelector('.fleet-panel h1')?.textContent === 'Remote control'", 'Home remote shortcut');
+    await click('Show fullscreen');
+    await tv.until("!!document.querySelector('.hub-agenda.hub-expanded')", 'remote fullscreen schedule');
+    await phone.until("Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Exit fullscreen' && !b.disabled)", 'remote acknowledged fullscreen');
+    await click('Exit fullscreen');
+    await tv.until("!!document.querySelector('.family-hub') && !document.querySelector('.hub-expanded')", 'normal board restored');
+    await click('Displays');
+    await phone.until("!!document.querySelector('button[aria-label=\"Open Recovery test TV\"]')", 'return to displays');
+
     await phone.read("document.querySelector('button[aria-label=\"Open Recovery test TV\"]').click()");
     await phone.until("!!document.querySelector('.device-quick-controls')", 'Companion device controls');
     await click('Night');

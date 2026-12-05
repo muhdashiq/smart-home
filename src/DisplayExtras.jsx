@@ -48,7 +48,8 @@ function clearCache() {
 }
 
 function cacheBoard(snapshot, preserveExisting = false) {
-  const saved = { ...snapshot, actions: snapshot.actions.filter(({ kind }) => kind !== 'reload' && !kind.startsWith('presence')) };
+  const saved = { ...snapshot, actions: snapshot.actions.filter(({ kind, content }) =>
+    kind !== 'reload' && !kind.startsWith('presence') && !content?.temporary) };
   try {
     localStorage.setItem(cacheKey, JSON.stringify(saved));
     localStorage.removeItem(previousCacheKey);

@@ -193,3 +193,14 @@
   .prepare .unlock label input { display: block; margin: 5px 0 0; }
   .prepare .task-list-controls > label { flex-basis: 100%; }
 }
+
+.palette-preview {margin:0 16px 16px;padding:12px;display:grid;grid-template-columns:1.4fr 1fr .7fr;gap:6px;border-radius:16px;background:var(--board-background);color:var(--ink);}
+.palette-preview > span {min-width:0;background:var(--surface);border-radius:8px;padding:10px;font-weight:600;font-size:12px;}
+.palette-preview .palette-time,.palette-preview .palette-date {font-size:24px;}
+.palette-preview .palette-date {color:var(--accent);}
+.palette-city strong {display:block;}
+.palette-preview .palette-agenda {grid-column:span 2;}
+.palette-preview i {display:block;background:var(--line);height:3px;width:68%;margin-top:5px;border-radius:6px;}
+.palette-preview i + i {width:42%;}
+.palette-preview figcaption {grid-column:1/-1;padding:4px 8px;background:var(--surface);color:var(--ink);border-radius:6px;font-size:12px;}
+.palette-actions {display:flex;gap:8px;margin:0 16px 16px;}

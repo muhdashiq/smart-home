@@ -1,3 +1,4 @@
+import { reconcileLibrary, recordPlacements } from '../src/widget-library.js';
 import { migrateThemeSettings } from '../src/themes.js';
 import { findTheme } from '../src/themes.js';
 import { packageBoards } from '../src/profile-boards.js';
@@ -16,7 +17,7 @@ function validCollection(rows) {
 
 export function normalizeState(state) {
   state = migrateLists(state);
-  const displays = (Array.isArray(state.displays) ? state.displays : []).map(screen => migrateThemeSettings(upgradeScreenLayout(screen)));
+  const displays = (Array.isArray(state.displays) ? state.displays : []).map(screen => reconcileLibrary(recordPlacements(migrateThemeSettings(upgradeScreenLayout(screen)))));
   return displays.some((screen) => screen.id === defaultScreen.id)
     ? { ...state, displays }
     : { ...state, displays: [defaultScreen, ...displays] };
