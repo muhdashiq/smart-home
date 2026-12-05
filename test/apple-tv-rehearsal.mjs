@@ -74,7 +74,17 @@ async function rehearse() {
     const approved = await service.api('pair-poll', { method: 'POST', body: challenge });
     const credential = approved.headers.get('set-cookie').split(';')[0];
     const sync = async (body = {}) => (await service.api('display-sync', { method: 'POST', body, cookie: credential })).json();
-    const before = await sync();
+    const syncProtocol = 'changes-v1';
+    const before = await sync({ syncProtocol });
+    const cursor = snapshot => ({
+      syncProtocol, since: snapshot.revision, profile: before.screen.id,
+      baseline: snapshot.baseline, appearanceRevision: snapshot.appearanceRevision,
+      photoOverride: snapshot.photoOverride,
+    });
+    assert.ok(before.baseline);
+    assert.equal((await sync(cursor(before))).unchanged, true);
+    let live = before;
+    const responses = [before];
     assert.equal(before.screen.customViews[0].widgets[0].type, 'clock');
     assert.equal(before.screen.customViews[0].widgets[0].size, 'F');
     assert.deepEqual(before.events, []);
@@ -87,8 +97,18 @@ async function rehearse() {
       const clock = profile.customViews[0].widgets[0];
       Object.assign(clock.settings, patch);
       await service.api('planner', { method: 'PUT', body: planner, cookie: operator });
+      const previous = live;
+      live = await sync(cursor(previous));
+      assert.equal(live.delta.base, previous.baseline);
+      assert.equal(live.delta.since, previous.revision);
+      assert.deepEqual(Object.keys(live.delta.changes), ['screen']);
+      assert.equal(live.screen, undefined);
+      assert.equal(live.delta.changes.screen.customViews[0].widgets[0].settings.showSeconds, true);
+      assert.ok(!JSON.stringify(live).includes('Private fixture'));
+      responses.push(live);
     }
-    const after = await sync({ since: before.revision, profile: before.screen.id, appearanceRevision: before.appearanceRevision });
+    const after = await sync(cursor(before));
+    assert.equal(after.delta, undefined);
     assert.equal(after.revision, before.revision + 2);
     const expected = { ...before.screen.customViews[0].widgets[0].settings, showSeconds: true, format: '24-hour' };
     assert.deepEqual(after.screen.customViews[0].widgets[0].settings, expected);
@@ -98,7 +118,7 @@ async function rehearse() {
       execFileSync('swiftc', ['-module-cache-path', join(temp, 'swift-cache'),
         'native/AppleTV/Sources/DisplayContract.swift', 'native/AppleTV/Sources/ClockRuntime.swift',
         'test/apple-tv-clock-probe.swift', '-o', binary], { stdio: 'inherit' });
-      execFileSync(binary, { input: JSON.stringify([before, after]), stdio: ['pipe', 'inherit', 'inherit'] });
+      execFileSync(binary, { input: JSON.stringify([...responses, after]), stdio: ['pipe', 'inherit', 'inherit'] });
     }
 
     await service.close();
@@ -118,7 +138,7 @@ async function rehearse() {
     assert.equal(recovered.revision, after.revision);
     assert.deepEqual(recovered.screen, after.screen);
     await service.api('devices?id=' + before.deviceId, { method: 'DELETE', cookie: operator });
-    await service.api('display-sync', { method: 'POST', body: {}, cookie: credential, status: 401 });
+    await service.api('display-sync', { method: 'POST', body: cursor(after), cookie: credential, status: 401 });
     console.log('Passed legacy import, single-use Ambient pairing, recovery after two Clock edits, private event filtering, backup restore with existing credentials, and revocation.');
   } finally {
     if (service) await service.close();

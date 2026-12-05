@@ -10,11 +10,11 @@ final class ClockRuntime {
     init() {
         renderer = JSContext()?.evaluateScript("""
             (() => {
-                let previousKey;
-                let formatter;
+                const formatters = new Map();
                 return (instant, zone, hour24, seconds, locale) => {
                     const key = JSON.stringify([zone, hour24, seconds, locale]);
-                    if (key !== previousKey) {
+                    let formatter = formatters.get(key);
+                    if (!formatter) {
                         formatter = new Intl.DateTimeFormat(locale, {
                             timeZone: zone,
                             hourCycle: hour24 ? 'h23' : 'h12',
@@ -22,12 +22,23 @@ final class ClockRuntime {
                             minute: '2-digit',
                             second: seconds ? '2-digit' : undefined
                         });
-                        previousKey = key;
+                        if (formatters.size >= 32) formatters.clear();
+                        formatters.set(key, formatter);
                     }
                     return formatter.format(instant);
                 };
             })()
             """)
+    }
+
+    func words(date: Date, timeZone: TimeZone) -> String {
+        let parts = Calendar(identifier: .gregorian).dateComponents(in: timeZone, from: date)
+        let rounded = ((parts.minute ?? 0) + 2) / 5
+        let hour = ((parts.hour ?? 0) + (rounded > 6 ? 1 : 0)) % 12
+        let hours = ["twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"]
+        let phrases = ["", "five past", "ten past", "quarter past", "twenty past", "twenty-five past",
+                       "half past", "twenty-five to", "twenty to", "quarter to", "ten to", "five to"]
+        return rounded % 12 == 0 ? hours[hour] + " o’clock" : phrases[rounded] + " " + hours[hour]
     }
 
     func render(date: Date, timeZone: TimeZone, hour24: Bool, showSeconds: Bool) -> String {

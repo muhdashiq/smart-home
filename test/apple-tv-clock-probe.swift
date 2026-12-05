@@ -6,15 +6,25 @@ struct ClockSnapshotProbe {
     static func main() throws {
         let data = FileHandle.standardInput.readDataToEndOfFile()
         let snapshots = try JSONDecoder().decode([SyncResult].self, from: data)
-        guard snapshots.count == 2,
+        guard snapshots.count == 4,
               let initialRevision = snapshots[0].revision,
-              snapshots[1].revision == initialRevision + 2,
+              snapshots[3].revision == initialRevision + 2,
               let initialProfile = snapshots[0].screen,
-              let editedProfile = snapshots[1].screen,
+              let editedProfile = snapshots[3].screen,
               initialProfile.id == editedProfile.id,
               initialProfile.views == editedProfile.views else {
             fatalError("Expected the same assigned board across two saved revisions")
         }
+        var cursor = SyncCursor()
+        guard case .replaceBoard = try cursor.accept(snapshots[0]) else { fatalError("Missing baseline") }
+        for delta in snapshots[1...2] {
+            guard delta.delta != nil,
+                  case let .replaceBoard(profile) = try cursor.accept(delta),
+                  profile?.fullscreenClock(defaultZone: .current)?.showSeconds == true else {
+                fatalError("Swift could not apply an actual changed Clock projection")
+            }
+        }
+        guard cursor.since == snapshots[3].revision else { fatalError("Delta consumer diverged from full recovery") }
         let utc = TimeZone(identifier: "UTC")!
         guard let initial = initialProfile.fullscreenClock(defaultZone: utc),
               let edited = editedProfile.fullscreenClock(defaultZone: utc),
@@ -35,6 +45,6 @@ struct ClockSnapshotProbe {
             return first != next
         }
         precondition(!secondsAreVisible(initial) && secondsAreVisible(edited), "Clock must start displaying seconds after the edit")
-        print("Swift decoded both live service snapshots and rendered the saved seconds change.")
+        print("Swift applied both live service deltas and rendered the same Clock settings as full recovery.")
     }
 }

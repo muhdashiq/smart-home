@@ -44,10 +44,20 @@ private final class Rehearsal: DisplayService {
             assertThat(cursor.since == 3 && cursor.profile == "ambient" && cursor.appearanceRevision == 2, "Incorrect cursor")
             return try Self.result(9, format: "24-hour", seconds: true)
         case 4:
-            assertThat(cursor.since == 9, "Full snapshot after revision gap should become current")
-            return try JSONDecoder().decode(SyncResult.self, from: Data(#"{"unchanged":true}"#.utf8))
+            let delta = #"{"revision":10,"appearanceRevision":2,"photoOverride":false,"baseline":"ten","delta":{"base":"v9","since":9,"changes":{"events":[]}}}"#
+            return try JSONDecoder().decode(SyncResult.self, from: Data(delta.utf8))
         case 5:
-            assertThat(cursor.since == 9, "Unchanged snapshot must keep revision")
+            assertThat(cursor.since == 10 && cursor.baseline == "ten", "Content-only delta preserves clock and advances cursor")
+            let stale = #"{"revision":11,"baseline":"wrong","delta":{"base":"v9","since":9,"changes":{}}}"#
+            return try JSONDecoder().decode(SyncResult.self, from: Data(stale.utf8))
+        case 6:
+            assertThat(cursor.since == nil && cursor.baseline == nil, "Wrong base requires a fresh snapshot")
+            return try Self.result(11, format: "24-hour", seconds: true)
+        case 7:
+            assertThat(cursor.since == 11, "Full snapshot after revision gap should become current")
+            return try JSONDecoder().decode(SyncResult.self, from: Data(#"{"unchanged":true,"baseline":"v11"}"#.utf8))
+        case 8:
+            assertThat(cursor.since == 11, "Unchanged snapshot must keep revision")
             throw HTTPStatus(code: 401)
         default: fatalError("Unexpected sync")
         }
@@ -55,7 +65,7 @@ private final class Rehearsal: DisplayService {
 
     static func result(_ revision: Int, format: String, seconds: Bool) throws -> SyncResult {
         let json = """
-        {"revision":\(revision),"appearanceRevision":2,"photoOverride":false,"transport":"websocket",
+        {"revision":\(revision),"baseline":"v\(revision)","appearanceRevision":2,"photoOverride":false,"transport":"websocket",
          "screen":{"id":"ambient","views":["v1"],"clockFormat":"24","customViews":[{"id":"v1","widgets":[
          {"type":"clock","size":"F","settings":{"format":"\(format)","showSeconds":\(seconds)}}]}]}}
         """
@@ -70,7 +80,7 @@ private final class Rehearsal: DisplayService {
     func changes(transport: String?) -> ChangeFeed {
         assertThat(transport == "websocket", "Wrong subscription")
         let events = AsyncStream<Void> { output in
-            for _ in 0..<3 { output.yield(()) }
+            for _ in 0..<5 { output.yield(()) }
             output.finish()
         }
         return ChangeFeed(events: events) { self.feedsClosed += 1 }
@@ -169,7 +179,7 @@ private struct ContractCheck {
         assertThat(removed && api.starts == 3 && api.cleared == 2, "Expiry/revocation should create fresh codes")
         assertThat(Array(api.proofs.prefix(4)) == ["local-1", "local-1", "local-2", "local-2"], "Retry must retain proof")
         assertThat(claims == ["device-2"], "Phone-connected state was missing")
-        assertThat(clocks.count == 2 && !clocks[0].hour24 && !clocks[0].showSeconds && clocks[1].hour24 && clocks[1].showSeconds,
+        assertThat(clocks.count == 3 && !clocks[0].hour24 && !clocks[0].showSeconds && clocks[1].hour24 && clocks[1].showSeconds,
                    "A phone edit should change visible format and seconds")
         assertThat(clocks[1].timeZone.identifier == "Asia/Kolkata" && api.defaultReads == 1, "Use household timezone")
         assertThat(api.feedsClosed == 1, "Revoked TV must close its display subscription")
@@ -181,6 +191,16 @@ private struct ContractCheck {
         assertThat(time != runtime.render(date: date, timeZone: utc, hour24: true, showSeconds: true), "Seconds edit")
         assertThat(time != runtime.render(date: date, timeZone: clocks[1].timeZone, hour24: true, showSeconds: false), "Time zone edit")
 
+        for mode in ["Digital", "Analog", "Word", "Flip"] {
+            let json = """
+            {"id":"test","views":["v"],"customViews":[{"id":"v","widgets":[{"type":"clock","size":"F",
+            "settings":{"mode":"\(mode)","style":"Outline","city":"Tokyo","dayNight":false,"accent":"Blue"}}]}]}
+            """
+            let profile = try JSONDecoder().decode(DisplayProfile.self, from: Data(json.utf8))
+            let clock = profile.fullscreenClock(defaultZone: utc)
+            assertThat(clock?.mode == mode && clock?.style == "Outline" && clock?.cities == ["Tokyo"]
+                       && clock?.dayNight == false && clock?.accent == "Blue", "Configured clock preferences survive decoding")
+        }
         for bad in ["http://display.example", "https://name@display.example", "https://display.example/other"] {
             assertThat((try? DisplayClient(origin: URL(string: bad)!)) == nil, "Reject unsafe service origin")
         }

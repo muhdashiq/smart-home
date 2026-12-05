@@ -27,6 +27,11 @@ struct ClockOptions: Decodable {
     let showSeconds: Bool?
     let showDate: Bool?
     let mode: String?
+    let style: String?
+    let cities: [String]?
+    let city: String?
+    let dayNight: Bool?
+    let accent: String?
 }
 
 struct DisplayProfile: Decodable {
@@ -51,10 +56,11 @@ struct DisplayProfile: Decodable {
     func fullscreenClock(defaultZone: TimeZone) -> ClockConfiguration? {
         guard let board = customViews?.first(where: { $0.id == views.first }),
               board.widgets.count == 1,
-              let widget = board.widgets.first, widget.type == "clock", widget.size == "F",
-              widget.settings?.mode == nil || widget.settings?.mode == "Digital" else { return nil }
+              let widget = board.widgets.first, widget.type == "clock", widget.size == "F" else { return nil }
 
         let options = widget.settings
+        let mode = options?.mode ?? "Digital"
+        guard ["Digital", "Analog", "Word", "Flip"].contains(mode) else { return nil }
         let hour24: Bool
         switch options?.format {
         case "24-hour": hour24 = true
@@ -63,7 +69,10 @@ struct DisplayProfile: Decodable {
         }
         return ClockConfiguration(timeZone: timeZone.flatMap(TimeZone.init(identifier:)) ?? defaultZone,
                                   hour24: hour24, showSeconds: options?.showSeconds ?? false,
-                                  showDate: options?.showDate ?? true, burnIn: burnIn ?? true, theme: theme)
+                                  showDate: options?.showDate ?? true, burnIn: burnIn ?? true, theme: theme,
+                                  mode: mode, style: options?.style ?? "Minimal",
+                                  cities: options?.cities ?? options?.city.map { [$0] } ?? [],
+                                  dayNight: options?.dayNight ?? true, accent: options?.accent ?? "Theme")
     }
 }
 
@@ -74,9 +83,26 @@ struct ClockConfiguration {
     let showDate: Bool
     let burnIn: Bool
     let theme: String?
+    let mode: String
+    let style: String
+    let cities: [String]
+    let dayNight: Bool
+    let accent: String
+}
+
+struct DisplayDelta: Decodable {
+    struct Changes: Decodable {
+        // A removed or unavailable board is always sent as a full snapshot.
+        let screen: DisplayProfile?
+    }
+    let base: String
+    let since: Int
+    let changes: Changes
 }
 
 struct SyncResult: Decodable {
+    let baseline: String?
+    let delta: DisplayDelta?
     let revision: Int?
     let unchanged: Bool?
     let screen: DisplayProfile?
@@ -89,17 +115,43 @@ struct SyncResult: Decodable {
 struct SyncCursor: Encodable {
     let screen = "default"
     let build = "tvos-clock-1"
+    let syncProtocol = "changes-v1"
+    var baseline: String?
     var since: Int?
     var profile: String?
     var appearanceRevision: Int?
     var photoOverride: Bool?
 
-    mutating func advance(_ result: SyncResult) {
-        guard result.unchanged != true else { return }
+    enum Update {
+        case keepBoard
+        case replaceBoard(DisplayProfile?)
+    }
+
+    struct MissingBaseline: Error {}
+
+    mutating func accept(_ result: SyncResult) throws -> Update {
+        if let delta = result.delta {
+            guard let since, since < Int.max, delta.since == since, delta.base == baseline,
+                  result.baseline != nil, result.revision == since + 1,
+                  appearanceRevision == result.appearanceRevision, photoOverride == result.photoOverride else {
+                throw MissingBaseline()
+            }
+            if let replacement = delta.changes.screen, replacement.id != profile { throw MissingBaseline() }
+            self.since = result.revision
+            baseline = result.baseline
+            return delta.changes.screen.map(Update.replaceBoard) ?? .keepBoard
+        }
+        if result.unchanged == true {
+            guard since != nil, result.baseline == baseline else { throw MissingBaseline() }
+            return .keepBoard
+        }
+        guard result.revision != nil else { throw MissingBaseline() }
         since = result.revision
         profile = result.screen?.id
         appearanceRevision = result.appearanceRevision
         photoOverride = result.photoOverride
+        baseline = result.baseline
+        return .replaceBoard(result.screen)
     }
 }
 

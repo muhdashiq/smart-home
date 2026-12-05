@@ -134,15 +134,21 @@ final class DisplayModel: ObservableObject {
         for await _ in feed.events {
             try Task.checkCancellation()
             let update = try await service.snapshot(cursor)
-            try await apply(update, cursor: &cursor)
+            do {
+                try await apply(update, cursor: &cursor)
+            } catch is SyncCursor.MissingBaseline {
+                cursor = SyncCursor()
+                let full = try await service.snapshot(cursor)
+                try await apply(full, cursor: &cursor)
+            }
         }
     }
 
     private func apply(_ result: SyncResult, cursor: inout SyncCursor) async throws {
         try Task.checkCancellation()
         reconnecting = false
-        guard result.unchanged != true else { return }
-        if let profile = result.screen {
+        guard case let .replaceBoard(replacement) = try cursor.accept(result) else { return }
+        if let profile = replacement {
             if profile.timeZone == nil && defaultZone == nil {
                 defaultZone = try await service.householdTimeZone()
             }
@@ -151,6 +157,5 @@ final class DisplayModel: ObservableObject {
                 state = .clock(options)
             } else { state = .chooseClock }
         } else { state = .chooseClock }
-        cursor.advance(result)
     }
 }

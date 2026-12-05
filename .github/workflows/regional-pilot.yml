@@ -1,0 +1,47 @@
+name: Check regional database pilot
+
+on:
+  pull_request:
+    paths:
+      - 'backend/regional/**'
+      - '.github/workflows/regional-pilot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tenancy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        region: [EU, US]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pilot-test-only
+          POSTGRES_DB: region_pilot
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exercise region, membership and versioned board access
+        env:
+          PGHOST: localhost
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: pilot-test-only
+          PGDATABASE: region_pilot
+          PGOPTIONS: -c test.region=${{ matrix.region }}
+        run: >-
+          psql -X -v ON_ERROR_STOP=1
+          -f backend/regional/tests/auth-fixture.sql
+          -f backend/regional/001_households.sql
+          -f backend/regional/tests/access.sql
